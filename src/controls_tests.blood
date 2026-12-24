@@ -1,0 +1,229 @@
+namespace bloodarchy
+
+@derive(Eq, Show, Copy)
+priv enum TestMsg {
+    Click { id: u64 }
+    Disabled
+    Tab { idx: u64 }
+    Segment { idx: u64 }
+    ToggleSelect
+    PickSelect { idx: u64 }
+    PickMenu { idx: u64 }
+    CancelDialog
+    ConfirmDialog
+    ClosePopover
+}
+
+priv struct TestState {
+    clicks: u64 = 0u64
+    last_id: u64 = 0u64
+    disabled_hits: u64 = 0u64
+    active_tab: u64 = 0u64
+    segment: u64 = 0u64
+    select_open: bool = false
+    selected_opt: Option<u64> = .Some(0u64)
+    menu_picked: Option<u64> = .None
+    dialog_open: bool = false
+    dialog_alert: bool = false
+    dialog_cancelled: u64 = 0u64
+    dialog_confirmed: u64 = 0u64
+    popover_open: bool = false
+    popover_closed: u64 = 0u64
+}
+
+priv fn rect_of(shown: ui.engine.Shown, id: ui.Id) -> Option<ui.Rect> {
+    match shown.find(id) {
+        .Some(ix) => .Some(shown.presented[ix])
+        .None => .None
+    }
+}
+
+priv fn test_ctx() -> Context {
+    Context.new(Theme.omarchy_default(), Corners.from_rounding(6.0), BASE_REM_SIZE)
+}
+
+priv fn draw_controls(s: TestState, mut v: ui.View<TestMsg>) {
+    let ctx = test_ctx()
+    v.stack("root", ui.Box.fill()) { mut v =>
+        v.col("main", ui.Box { w: .Fill, h: .Fill, gap: 8.0, pad: ui.Insets.all(12.0), ..ui.Box.fill() }) { mut v =>
+            v.row("tabs", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 4.0, ..ui.Box.hug() }) { mut v =>
+                panel_tab(mut v, "tab-0", "NOTES", TabOptions { count: 12u64, selected: s.active_tab == 0u64, ..TabOptions {} }, ctx, .Tab { idx: 0u64 })
+                panel_tab(mut v, "tab-1", "TRASH", TabOptions { selected: s.active_tab == 1u64, ..TabOptions {} }, ctx, .Tab { idx: 1u64 })
+            }
+            hdivider(mut v, "div", ctx)
+            v.row("buttons", ui.Box { w: .Fill, h: .Hug, gap: 6.0, ..ui.Box.hug() }) { mut v =>
+                button(mut v, "btn-primary", "Save", ButtonOptions { variant: .Primary, ..ButtonOptions {} }, ctx, .Some(.Click { id: 1u64 }))
+                button(mut v, "btn-outline", "Cancel", ButtonOptions { variant: .Outline, icon: .Some(.Close), ..ButtonOptions {} }, ctx, .Some(.Click { id: 2u64 }))
+                button(mut v, "btn-disabled", "Locked", ButtonOptions { variant: .Outline, disabled: true, ..ButtonOptions {} }, ctx, .Some(.Disabled))
+            }
+            segmented(mut v, "seg", ["Omarchy", "Light", "Dark"], s.segment, ctx, { idx => .Segment { idx } })
+            select(
+                mut v,
+                "sel",
+                "Choose",
+                ["Alpha", "Beta", "Gamma"],
+                s.selected_opt,
+                s.select_open,
+                1u64,
+                SelectOptions { w: .Fixed { pt: 200.0 } },
+                ctx,
+                .ToggleSelect,
+                { idx => .PickSelect { idx } },
+            )
+            menu_panel(
+                mut v,
+                "menu",
+                [
+                    MenuItem { label: "Copy Markdown", checked: true }
+                    MenuItem { label: "Disabled item", disabled: true }
+                    MenuItem { label: "Delete", danger: true }
+                ],
+                0u64,
+                180.0,
+                ctx,
+                { idx => .PickMenu { idx } },
+            )
+            v.row("status", ui.Box { w: .Fill, h: .Hug, gap: 6.0, ..ui.Box.hug() }) { mut v =>
+                badge(mut v, "b-ok", "Saved", .Success, ctx)
+                badge(mut v, "b-err", "Error", .Danger, ctx)
+            }
+            alert(mut v, "banner", "Following Omarchy system theme", .Accent, ctx)
+            section(mut v, "sec", "APPEARANCE", "Follows desktop colors.", ctx) { mut v =>
+                v.text("body", "Inside section", ctx.body_style(mut v))
+            }
+        }
+
+        if s.dialog_open {
+            modal_dialog(
+                mut v,
+                "dlg",
+                DialogOptions { alert: s.dialog_alert, width: 320.0 },
+                ctx,
+                .CancelDialog,
+                .Some(.ConfirmDialog),
+            ) { mut v =>
+                v.text("title", "Confirm action", ctx.bold_style(mut v))
+                v.row("actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0, justify: .End, ..ui.Box.hug() }) { mut v =>
+                    dialog_button(mut v, "cancel", "Cancel", .Secondary, ctx, .CancelDialog)
+                    dialog_button(mut v, "confirm", "Delete", .Danger, ctx, .ConfirmDialog)
+                }
+            }
+        }
+
+        if s.popover_open {
+            popover(
+                mut v,
+                "pop",
+                PopoverOptions {
+                    align: .Start
+                    justify: .Start
+                    inset: ui.Insets.all(24.0)
+                },
+                .ClosePopover,
+            ) { mut v =>
+                v.text("pop-text", "Popover content", ctx.body_style(mut v))
+            }
+        }
+    }
+}
+
+priv fn on_controls(mut s: TestState, move msg: TestMsg, move cmds: ui.Cmds<TestMsg>) -> ui.Cmds<TestMsg> {
+    match msg {
+        .Click { id } => { s.clicks += 1u64; s.last_id = id }
+        .Disabled => { s.disabled_hits += 1u64 }
+        .Tab { idx } => { s.active_tab = idx }
+        .Segment { idx } => { s.segment = idx }
+        .ToggleSelect => { s.select_open = !s.select_open }
+        .PickSelect { idx } => { s.selected_opt = .Some(idx); s.select_open = false }
+        .PickMenu { idx } => { s.menu_picked = .Some(idx) }
+        .CancelDialog => { s.dialog_open = false; s.dialog_cancelled += 1u64 }
+        .ConfirmDialog => { s.dialog_open = false; s.dialog_confirmed += 1u64 }
+        .ClosePopover => { s.popover_open = false; s.popover_closed += 1u64 }
+    }
+    cmds
+}
+
+priv fn click_id(mut w: ui.Scene<TestMsg>, mut s: TestState, id: ui.Id) {
+    let .Some(r) = rect_of(w.slab.shown, id) else {
+        assert false
+        return
+    }
+    let cx = r.x + r.w * 0.5
+    let cy = r.y + r.h * 0.5
+    w.input_with(mut s, .Down { x: cx, y: cy }, draw_controls, on_controls)
+    w.input_with(mut s, .Up { x: cx, y: cy }, draw_controls, on_controls)
+}
+
+test "buttons, tabs, segmented strip, select, and menu dispatch cleanly" {
+    let s = TestState {}
+    let w = ui.Scene.open<TestMsg>(256, 720.0, 640.0)
+    let sh = ui.Window.headless(.Dark)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_controls)
+
+    let main = ui.key("root").child("main")
+
+    // Enabled buttons fire; disabled button does not.
+    click_id(mut w, mut s, main.child("buttons").child("btn-primary"))
+    assert s.clicks == 1u64 && s.last_id == 1u64
+
+    click_id(mut w, mut s, main.child("buttons").child("btn-disabled"))
+    assert s.disabled_hits == 0u64
+
+    // Panel tabs switch selection.
+    click_id(mut w, mut s, main.child("tabs").child("tab-1"))
+    assert s.active_tab == 1u64
+
+    // Segmented choice switches index.
+    click_id(mut w, mut s, main.child("seg").child("opt-2"))
+    assert s.segment == 2u64
+
+    // Select opens on trigger click and picks an option.
+    click_id(mut w, mut s, main.child("sel").child("trigger"))
+    assert s.select_open
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_controls)
+    click_id(mut w, mut s, main.child("sel").child("list").child("option").index(2u64))
+    assert !s.select_open && s.selected_opt == .Some(2u64)
+
+    // Menu ignores disabled item and fires enabled danger item.
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_controls)
+    click_id(mut w, mut s, main.child("menu").child("item").index(1u64))
+    assert s.menu_picked is .None
+    click_id(mut w, mut s, main.child("menu").child("item").index(2u64))
+    assert s.menu_picked == .Some(2u64)
+}
+
+test "modal_dialog handles Escape and alert Enter confirmation" {
+    let s = TestState { dialog_open: true, dialog_alert: true }
+    let w = ui.Scene.open<TestMsg>(256, 720.0, 640.0)
+    let sh = ui.Window.headless(.Dark)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_controls)
+
+    w.input_with(mut s, .Key { key: .Enter, mods: ui.Mods {} }, draw_controls, on_controls)
+    assert !s.dialog_open && s.dialog_confirmed == 1u64
+
+    s.dialog_open = true
+    s.dialog_alert = false
+    w.invalidate()
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_controls)
+    w.input_with(mut s, .Key { key: .Escape, mods: ui.Mods {} }, draw_controls, on_controls)
+    assert !s.dialog_open && s.dialog_cancelled == 1u64
+
+    // Non-alert modal also dismisses on clicking outside the popup card.
+    s.dialog_open = true
+    s.dialog_alert = false
+    w.invalidate()
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_controls)
+    w.input_with(mut s, .Down { x: 10.0, y: 10.0 }, draw_controls, on_controls)
+    w.input_with(mut s, .Up { x: 10.0, y: 10.0 }, draw_controls, on_controls)
+    assert !s.dialog_open && s.dialog_cancelled == 2u64
+}
+
+test "popover closes on Escape" {
+    let s = TestState { popover_open: true }
+    let w = ui.Scene.open<TestMsg>(256, 720.0, 640.0)
+    let sh = ui.Window.headless(.Dark)
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw_controls)
+
+    w.input_with(mut s, .Key { key: .Escape, mods: ui.Mods {} }, draw_controls, on_controls)
+    assert !s.popover_open && s.popover_closed == 1u64
+}

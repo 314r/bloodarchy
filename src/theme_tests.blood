@@ -1,0 +1,124 @@
+namespace bloodarchy
+
+priv const ANSI_PALETTE: str = "background = '#fffcf0'\nforeground = '#100f0f'\naccent = '#205ea6'\ncolor1 = '#af3029'\ncolor2 = '#526600'\ncolor3 = '#855b00'\n"
+
+test "parses quoted, bare, and commented Omarchy colors.toml" {
+    let src = "# Omarchy theme\nmode = dark # comment\nbackground = #1a1b26 # bg\nforeground = \"#a9b1d6\"\naccent = '#7aa2f7' # accent\nred = #f7768e\ngreen = #9ece6a\nyellow = #e0af68\n"
+    let .Ok(t) = Theme.from_colors_toml("Nord-ish", src, false) else {
+        assert false
+        return
+    }
+    assert t.appearance == .Dark
+    assert color_to_hex(t.background) == "#1a1b26"
+    assert color_to_hex(t.foreground) == "#a9b1d6"
+    assert color_to_hex(t.accent) == "#7aa2f7"
+    assert color_to_hex(t.danger) == "#f7768e"
+    assert color_to_hex(t.success) == "#9ece6a"
+    assert color_to_hex(t.warning) == "#e0af68"
+}
+
+test "parses ANSI aliases and light.mode override" {
+    let .Ok(t) = Theme.from_colors_toml("Test", ANSI_PALETTE, false) else {
+        assert false
+        return
+    }
+    assert t.appearance == .Light
+    assert color_contrast(t.accent, t.on_accent) >= 4.5
+
+    let dark_src = "background = '#1a1b26'\nforeground = '#a9b1d6'\naccent = '#7aa2f7'\nred = '#f7768e'\ngreen = '#9ece6a'\nyellow = '#e0af68'\n"
+    let .Ok(forced) = Theme.from_colors_toml("Forced", dark_src, true) else {
+        assert false
+        return
+    }
+    assert forced.appearance == .Light
+}
+
+test "invalid palettes are rejected atomically" {
+    assert Theme.from_colors_toml("Bad", "", false) is .Err(_)
+    assert Theme.from_colors_toml("Bad", "background = 42", false) is .Err(_)
+    assert Theme.from_colors_toml("Bad", "broken toml", false) is .Err(_)
+    assert Theme.from_colors_toml("Bad", "${ANSI_PALETTE}mode = 'automatic'\n", false) is .Err(_)
+}
+
+test "omarchy default theme has WCAG readable contrast" {
+    let t = Theme.omarchy_default()
+    assert color_contrast(t.background, t.foreground) >= 4.5
+    assert color_contrast(t.background, t.secondary) >= 4.5
+    assert color_contrast(t.background, t.accent) >= 4.5
+    assert color_contrast(t.background, t.danger) >= 4.5
+    assert color_contrast(t.background, t.warning) >= 4.5
+    assert color_contrast(t.background, t.success) >= 4.5
+    assert color_contrast(t.accent, t.on_accent) >= 4.5
+}
+
+test "corners stay sharp by default and cap small marks at 4pt" {
+    assert Corners.from_rounding(0.0) == Corners.sharp()
+    assert Corners.from_rounding(-4.0) == Corners.sharp()
+    assert Corners.from_rounding(std.f32.NAN) == Corners.sharp()
+    let m = Corners.from_rounding(6.0)
+    assert m.sm == 3.0 && m.md == 6.0
+    let lg = Corners.from_rounding(12.0)
+    assert lg.sm == 4.0 && lg.md == 12.0
+}
+
+test "state directory takes precedence over legacy without reviving stale theme" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/home/.config/omarchy/current/theme")?
+        std.sys.Fs.write("/home/.config/omarchy/current/theme/colors.toml", std.bytes.of_str(ANSI_PALETTE))?
+        std.sys.Fs.write("/home/.config/omarchy/current/theme.name", std.bytes.of_str("Legacy"))?
+
+        std.sys.Fs.make_dir_all("/home/.local/state/omarchy/current/theme")?
+        std.sys.Fs.write("/home/.local/state/omarchy/current/theme/colors.toml", std.bytes.of_str(ANSI_PALETTE))?
+        std.sys.Fs.write("/home/.local/state/omarchy/current/theme.name", std.bytes.of_str("Current"))?
+
+        assert Theme.system_from_home("/home").name == "Current"
+
+        std.sys.Fs.write("/home/.local/state/omarchy/current/theme/colors.toml", std.bytes.of_str("broken"))?
+        assert Theme.system_from_home("/home").name == "Tokyo Night"
+
+        std.sys.Fs.remove_tree("/home/.local/state/omarchy/current")?
+        assert Theme.system_from_home("/home").name == "Legacy"
+    }
+}
+
+test "Theme.to_theme_table bakes into ui.tokens.ThemeTable and passes WCAG checks" {
+    let dark = Theme.omarchy_default()
+    let .Ok(light) = Theme.from_colors_toml("Omarchy Light", ANSI_PALETTE, true) else {
+        assert false
+        return
+    }
+    let corners = Corners.from_rounding(6.0)
+    let face = ui.tokens.FaceId { ix: 0u16 }
+
+    let checks = [
+        ui.tokens.ContrastCheck {
+            fg: ui.tokens.TOK_INK_TEXT
+            bg: ui.tokens.TOK_SURFACE_BASE
+            surface: .Canvas
+            min_ratio: ui.tokens.CONTRAST_FLOOR_AA
+        }
+        ui.tokens.ContrastCheck {
+            fg: ui.tokens.TOK_INK_ACCENT
+            bg: ui.tokens.TOK_SURFACE_BASE
+            surface: .Canvas
+            min_ratio: ui.tokens.CONTRAST_FLOOR_AA
+        }
+    ]
+
+    let dark_draft = dark.to_theme_draft(corners, face)
+    let dark_table = dark_draft.bake([], checks)?
+    assert dark_table.key().scheme() == ui.tokens.SCHEME_DARK
+    assert dark_table.dim(ui.tokens.TOK_DIM_RADIUS_MD) == .Some(ui.tokens.Pt64.from_pt(6))
+    assert dark_table.dim(ui.tokens.TOK_DIM_RADIUS_SM) == .Some(ui.tokens.Pt64.from_pt(3))
+
+    let light_draft = light.to_theme_draft(Corners.sharp(), face)
+    let light_table = light_draft.bake([], checks)?
+    assert light_table.key().scheme() == ui.tokens.SCHEME_LIGHT
+    assert light_table.dim(ui.tokens.TOK_DIM_RADIUS_MD) == .Some(ui.tokens.Pt64.zero())
+}
+
+test "hyprland rounding json parses integer value" {
+    assert parse_hyprland_rounding_json("{\"option\": \"decoration:rounding\", \"int\": 8, \"set\": true}") == .Some(8u32)
+    assert parse_hyprland_rounding_json("{\"int\": 0}") == .Some(0u32)
+    assert parse_hyprland_rounding_json("{}") is .None
+}

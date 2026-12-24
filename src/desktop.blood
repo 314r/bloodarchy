@@ -1,0 +1,626 @@
+namespace bloodarchy
+
+pub const OMARCHY_BASELINE_FONT_SIZE: f32 = 12.0
+pub const BASE_REM_SIZE: f32 = 16.0
+pub const WINDOW_OPACITY_ACTIVE: f32 = 0.985
+pub const WINDOW_OPACITY_INACTIVE: f32 = 0.96
+pub const GLASS_OPACITY: f32 = 0.65
+
+/// Registered monospace face slots (`ui.FACE_USER + 0..3`) registered via
+/// `Runner.set_fonts` / `Window.font` using exact font paths from `fc-match`.
+pub const FACE_MONO_REGULAR: u8 = ui.FACE_USER
+pub const FACE_MONO_BOLD: u8 = ui.FACE_USER + 1u8
+pub const FACE_MONO_ITALIC: u8 = ui.FACE_USER + 2u8
+pub const FACE_MONO_BOLD_ITALIC: u8 = ui.FACE_USER + 3u8
+
+pub const TEXT_PERCENT_MIN: u32 = 80u32
+pub const TEXT_PERCENT_MAX: u32 = 200u32
+priv const TEXT_PERCENT_STEP: u32 = 10u32
+
+@derive(Copy, Eq, Show)
+pub enum Transparency {
+    Opaque
+    Transparent
+    Glassy
+}
+
+pub fn Transparency.alpha(t: Transparency, active: bool) -> f32 {
+    let win = if active { WINDOW_OPACITY_ACTIVE } else { WINDOW_OPACITY_INACTIVE }
+    match t {
+        .Opaque => 1.0
+        .Transparent => win
+        .Glassy => GLASS_OPACITY * win
+    }
+}
+
+/// Desktop font scale factor (`> 0` and finite), derived from Omarchy's `shell.toml`.
+@derive(Copy, Eq, Show)
+pub struct TextScale {
+    pub value: f32 = 1.0
+}
+
+pub fn TextScale.new(scale: f32) -> Option<TextScale> {
+    if std.f32.is_finite(scale) && scale > 0.0 {
+        .Some(TextScale { value: scale })
+    } else {
+        .None
+    }
+}
+
+pub fn TextScale.default_val() -> TextScale {
+    TextScale { value: 1.0 }
+}
+
+/// User UI zoom percentage in steps of 10 within `[80, 200]`.
+@derive(Copy, Eq, Ord, Show)
+pub struct TextPercent {
+    pub value: u32 = 100u32
+}
+
+pub fn TextPercent.default_val() -> TextPercent {
+    TextPercent { value: 100u32 }
+}
+
+pub fn TextPercent.nearest(percent: u32) -> TextPercent {
+    let wide = percent.to_u64()
+    let half = (TEXT_PERCENT_STEP / 2u32).to_u64()
+    let step = TEXT_PERCENT_STEP.to_u64()
+    let snapped = ((wide + half) / step) * step
+    let lo = TEXT_PERCENT_MIN.to_u64()
+    let hi = TEXT_PERCENT_MAX.to_u64()
+    let clamped = if snapped < lo { lo } else if snapped > hi { hi } else { snapped }
+    TextPercent { value: clamped.to_u32() }
+}
+
+pub fn TextPercent.larger(p: TextPercent) -> TextPercent {
+    TextPercent.nearest(p.value + TEXT_PERCENT_STEP)
+}
+
+pub fn TextPercent.smaller(p: TextPercent) -> TextPercent {
+    if p.value <= TEXT_PERCENT_MIN {
+        TextPercent { value: TEXT_PERCENT_MIN }
+    } else {
+        TextPercent.nearest(p.value - TEXT_PERCENT_STEP)
+    }
+}
+
+/// Computes the effective logical `rem` size in points from desktop scale and user zoom.
+pub fn rem_px(desktop_scale: TextScale, user_percent: TextPercent) -> f32 {
+    BASE_REM_SIZE * desktop_scale.value * user_percent.value.to_f32() / 100.0
+}
+
+@derive(Eq, Show)
+pub struct MonoFonts {
+    pub regular: str = ""
+    pub bold: str = ""
+    pub italic: str = ""
+    pub bold_italic: str = ""
+}
+
+pub fn MonoFonts.empty() -> MonoFonts {
+    MonoFonts {}
+}
+
+pub fn MonoFonts.is_empty(f: MonoFonts) -> bool {
+    f.regular.is_empty()
+}
+
+pub fn MonoFonts.to_font_set(f: MonoFonts) -> ui.app.FontSet {
+    let fs = ui.app.FontSet.new()
+    if !f.regular.is_empty() {
+        fs.add(FACE_MONO_REGULAR, f.regular, 0u8)
+        fs.add(FACE_MONO_BOLD, if f.bold.is_empty() { f.regular } else { f.bold }, 3u8)
+        fs.add(FACE_MONO_ITALIC, if f.italic.is_empty() { f.regular } else { f.italic }, 0u8)
+        fs.add(FACE_MONO_BOLD_ITALIC, if f.bold_italic.is_empty() {
+            if !f.bold.is_empty() { f.bold } else { f.regular }
+        } else { f.bold_italic }, 3u8)
+    }
+    move fs
+}
+
+@derive(Copy, Eq, Show)
+pub struct FontsStamp {
+    pub modified_ns: i64
+    pub len: u64
+}
+
+@derive(Copy, Eq, Show)
+pub struct FileStamp {
+    pub exists: bool = false
+    pub dev: u64 = 0u64
+    pub inode: u64 = 0u64
+    pub modified_ns: i64 = 0i64
+    pub len: u64 = 0u64
+}
+
+@derive(Eq, Show)
+pub struct OmarchySnapshot {
+    pub opaque_toggle: FileStamp
+    pub glassy_toggle: FileStamp
+    pub theme_colors: FileStamp
+    pub theme_light: FileStamp
+    pub theme_shell: FileStamp
+    pub config_shell: FileStamp
+    pub fontconfig: FileStamp
+    pub legacy_colors: FileStamp
+}
+
+priv fn stat_file_stamp(path: str) -> FileStamp needs { std.sys.Fs } {
+    let st = std.sys.Fs.stat(path) catch {
+        std.sys.IoError { .. } => return FileStamp {}
+    }
+    FileStamp {
+        exists: true
+        dev: st.dev
+        inode: st.inode
+        modified_ns: st.modified.ns
+        len: st.len
+    }
+}
+
+@derive(Eq, Show)
+pub struct Desktop {
+    pub transparency: Transparency = .Opaque
+    pub text_scale: TextScale = TextScale { value: 1.0 }
+    pub fonts: MonoFonts = MonoFonts {}
+    pub fonts_stamp: Option<FontsStamp> = .None
+}
+
+pub fn Desktop.default_val() -> Desktop {
+    Desktop {}
+}
+
+@derive(Eq, Show)
+pub struct OmarchyPaths {
+    pub toggles: str
+    pub current: str
+    pub config: str
+    pub fontconfig: str
+    pub legacy_current: str
+}
+
+pub fn home_dir() -> str needs { std.sys.Env } {
+    std.sys.Env.var_non_empty("HOME") ?? ""
+}
+
+pub fn xdg_dir(variable: str, fallback: str, home: str) -> str needs { std.sys.Env } {
+    match std.sys.Env.var_non_empty(variable) {
+        .Some(v) => v
+        .None => path_join(home, fallback)
+    }
+}
+
+pub fn path_join(base: str, child: str) -> str {
+    if child.is_empty() {
+        return base.clone()
+    }
+    if child.byte(0u64) == '/' {
+        return child.clone()
+    }
+    if base.is_empty() {
+        return child.clone()
+    }
+    if base.byte(base.len() - 1u64) == '/' {
+        "$base$child"
+    } else {
+        "$base/$child"
+    }
+}
+
+pub fn trim_trailing_slashes(p: str) -> str {
+    let end = p.len()
+    while end > 1u64 && p.byte(end - 1u64) == '/' {
+        end -= 1u64
+    }
+    p[0u64..end].clone()
+}
+
+pub fn io_kind_label(kind: std.sys.IoKind) -> str {
+    match kind {
+        .NotFound => "not found"
+        .Denied => "permission denied"
+        .Exists => "already exists"
+        .NotDir => "not a directory"
+        .IsDir => "is a directory"
+        .Invalid => "invalid data"
+        .NotEmpty => "directory not empty"
+        .TimedOut => "timed out"
+        .BrokenPipe => "broken pipe"
+        .UnexpectedEof => "unexpected end of file"
+        .WouldBlock => "would block"
+        .Other { code } => "OS error $code"
+    }
+}
+
+pub fn OmarchyPaths.from_env() -> OmarchyPaths needs { std.sys.Env } {
+    let home = home_dir()
+    let state_home = xdg_dir("XDG_STATE_HOME", ".local/state", home)
+    OmarchyPaths.new(home, state_home)
+}
+
+pub fn OmarchyPaths.new(home: str, state_home: str) -> OmarchyPaths {
+    OmarchyPaths {
+        toggles: path_join(state_home, "omarchy/toggles/hypr")
+        current: path_join(home, ".local/state/omarchy/current")
+        config: path_join(home, ".config/omarchy")
+        fontconfig: path_join(home, ".config/fontconfig")
+        legacy_current: path_join(home, ".config/omarchy/current")
+    }
+}
+
+pub fn OmarchyPaths.theme_dir(p: OmarchyPaths) -> str {
+    path_join(p.current, "theme")
+}
+
+pub fn OmarchyPaths.watch_folders(p: OmarchyPaths) -> Vec<str> {
+    [
+        p.toggles.clone()
+        p.current.clone()
+        p.theme_dir()
+        p.config.clone()
+        p.fontconfig.clone()
+        p.legacy_current.clone()
+        path_join(p.legacy_current, "theme")
+    ]
+}
+
+pub fn OmarchyPaths.transparency(p: OmarchyPaths) -> Transparency needs { std.sys.Fs } {
+    let has_current = std.sys.Fs.exists(p.current) ?? false
+    let opaque = std.sys.Fs.exists(path_join(p.toggles, "window-opaque.lua")) ?? false
+    if !has_current || opaque {
+        return .Opaque
+    }
+    let glassy = std.sys.Fs.exists(path_join(p.toggles, "window-glassy.lua")) ?? false
+    if glassy { .Glassy } else { .Transparent }
+}
+
+pub fn OmarchyPaths.text_scale(p: OmarchyPaths) -> TextScale needs { std.sys.Fs } {
+    let candidates = [
+        path_join(p.config, "shell.toml")
+        path_join(p.theme_dir(), "shell.toml")
+    ]
+    for candidate in candidates {
+        let content = try {
+            std.sys.Fs.read_text(candidate)?
+        } catch {
+            std.sys.IoError { .. } => continue
+            std.Malformed { .. } => continue
+        }
+        if text_scale_from_shell_toml(content) is .Some(scale) {
+            return scale
+        }
+    }
+    TextScale.default_val()
+}
+
+pub fn OmarchyPaths.fonts_stamp(p: OmarchyPaths) -> Option<FontsStamp> needs { std.sys.Fs } {
+    let st = std.sys.Fs.stat(path_join(p.fontconfig, "fonts.conf")) catch {
+        std.sys.IoError { .. } => return .None
+    }
+    .Some(FontsStamp { modified_ns: st.modified.ns, len: st.len })
+}
+
+/// Lightweight stat-only snapshot of Omarchy's theme, transparency, text-scale, and
+/// fontconfig files (8 stat syscalls, zero FDs, zero recursive directory walks).
+pub fn OmarchyPaths.snapshot(p: OmarchyPaths) -> OmarchySnapshot needs { std.sys.Fs } {
+    let theme_dir = p.theme_dir()
+    let legacy_theme = path_join(p.legacy_current, "theme")
+    OmarchySnapshot {
+        opaque_toggle: stat_file_stamp(path_join(p.toggles, "window-opaque.lua"))
+        glassy_toggle: stat_file_stamp(path_join(p.toggles, "window-glassy.lua"))
+        theme_colors: stat_file_stamp(path_join(theme_dir, "colors.toml"))
+        theme_light: stat_file_stamp(path_join(theme_dir, "light.mode"))
+        theme_shell: stat_file_stamp(path_join(theme_dir, "shell.toml"))
+        config_shell: stat_file_stamp(path_join(p.config, "shell.toml"))
+        fontconfig: stat_file_stamp(path_join(p.fontconfig, "fonts.conf"))
+        legacy_colors: stat_file_stamp(path_join(legacy_theme, "colors.toml"))
+    }
+}
+
+pub fn Desktop.read(p: OmarchyPaths) -> Desktop needs { std.sys.Fs, std.sys.Process } {
+    Desktop {
+        transparency: p.transparency()
+        text_scale: p.text_scale()
+        fonts: discover_mono_fonts()
+        fonts_stamp: p.fonts_stamp()
+    }
+}
+
+pub fn Desktop.read_without_fonts(p: OmarchyPaths) -> Desktop needs { std.sys.Fs } {
+    Desktop {
+        transparency: p.transparency()
+        text_scale: p.text_scale()
+        fonts: MonoFonts.empty()
+        fonts_stamp: p.fonts_stamp()
+    }
+}
+
+/// Refreshes desktop settings; re-runs `fc-match` only when `fonts.conf` changed.
+pub fn Desktop.refresh(mut d: Desktop, p: OmarchyPaths) -> bool needs { std.sys.Fs, std.sys.Process } {
+    let next_tr = p.transparency()
+    let next_ts = p.text_scale()
+    let next_stamp = p.fonts_stamp()
+    let changed = next_tr != d.transparency || next_ts != d.text_scale
+    d.transparency = next_tr
+    d.text_scale = next_ts
+    if next_stamp != d.fonts_stamp {
+        d.fonts_stamp = next_stamp
+        let next_fonts = discover_mono_fonts()
+        if !next_fonts.is_empty() && next_fonts != d.fonts {
+            d.fonts = move next_fonts
+            changed = true
+        }
+    }
+    changed
+}
+
+/// Changes reported by `LiveDesktop.poll`.
+@derive(Copy, Eq, Show)
+pub struct LiveChanges {
+    pub theme_changed: bool = false
+    pub corners_changed: bool = false
+    pub fonts_changed: bool = false
+    pub scale_changed: bool = false
+    pub transparency_changed: bool = false
+}
+
+pub fn LiveChanges.any(c: LiveChanges) -> bool {
+    c.theme_changed || c.corners_changed || c.fonts_changed || c.scale_changed || c.transparency_changed
+}
+
+/// Discardable Omarchy desktop state designed to live directly inside an app's state struct.
+/// Pairs with `HyprlandWatcher` (kept in the host event loop) for live Hyprland corner reloads.
+pub struct DesktopState {
+    pub home: str
+    pub paths: OmarchyPaths
+    pub snapshot: OmarchySnapshot
+    pub hypr_dir: Option<str>
+    pub desktop: Desktop
+    pub theme: Theme
+    pub corners: Corners
+    pub fonts_loaded: bool = false
+}
+
+/// Linear Hyprland `.socket2.sock` event-stream handle (kept beside `ui.app.Runner` and
+/// explicitly closed with `HyprlandWatcher.close`).
+pub struct HyprlandWatcher {
+    priv fd: Option<std.os.Fd>
+    priv armed: bool
+}
+
+pub fn HyprlandWatcher.empty() -> HyprlandWatcher {
+    HyprlandWatcher { fd: .None, armed: false }
+}
+
+/// Connects the non-blocking Hyprland config-reload event socket once (call after Frame 1).
+pub fn HyprlandWatcher.arm_once(mut w: HyprlandWatcher, hypr_dir: Option<str>) needs { std.sys.Unix, std.os.Libc } {
+    if w.armed {
+        return
+    }
+    w.armed = true
+    let next_fd: Option<std.os.Fd> = match hypr_dir {
+        .Some(dir) => connect_hyprland_events(dir)
+        .None => .None
+    }
+    let prev = std.mem.replace(mut w.fd, move next_fd)
+    if move prev is .Some(fd) {
+        let _ = close_os_fd(move fd)
+    }
+}
+
+/// Drains buffered Hyprland events and returns `true` if `configreloaded>>` arrived.
+pub fn HyprlandWatcher.poll_reloaded(w: HyprlandWatcher) -> bool needs { std.sys.Fs } {
+    if w.fd is .Some(hfd) {
+        return drain_hyprland_reloaded(hfd)
+    }
+    false
+}
+
+/// Closes any open Hyprland IPC file descriptor.
+pub fn HyprlandWatcher.close(move w: HyprlandWatcher) needs { std.os.Libc } {
+    if move w.fd is .Some(fd) {
+        let _ = close_os_fd(move fd)
+    }
+}
+
+/// Opens initial Omarchy desktop state without spawning `fc-match` so Frame 1 paints fast.
+pub fn DesktopState.open() -> DesktopState needs { std.sys.Env, std.sys.Fs, std.sys.Unix } {
+    let home = home_dir()
+    let paths = OmarchyPaths.from_env()
+    let desktop = Desktop.read_without_fonts(paths)
+    let snapshot = paths.snapshot()
+    let theme = Theme.system_from_home(home)
+    let hypr_dir = hyprland_sockets_dir()
+    let corners = read_hyprland_corners(hypr_dir)
+    DesktopState {
+        home
+        paths
+        snapshot
+        hypr_dir
+        desktop
+        theme
+        corners
+        fonts_loaded: false
+    }
+}
+
+/// Loads monospace fonts via `fc-match` once (call after Frame 1) and returns `true` if loaded.
+pub fn DesktopState.load_fonts_once(mut state: DesktopState) -> bool needs { std.sys.Fs, std.sys.Process } {
+    if state.fonts_loaded {
+        return false
+    }
+    state.fonts_loaded = true
+    let discovered = discover_mono_fonts()
+    if discovered.is_empty() {
+        return false
+    }
+    state.desktop.fonts = move discovered
+    true
+}
+
+/// Polls Omarchy files (8 stat syscalls) and `hypr` for live theme, font, scale, transparency,
+/// and corner-rounding changes.
+pub fn DesktopState.poll(mut state: DesktopState, hypr: HyprlandWatcher) -> LiveChanges needs { std.sys.Fs, std.sys.Process, std.sys.Unix } {
+    let changes = LiveChanges {}
+    let next_snap = state.paths.snapshot()
+    if next_snap != state.snapshot {
+        state.snapshot = move next_snap
+        let prev_fonts = state.desktop.fonts.clone()
+        let prev_scale = state.desktop.text_scale
+        let prev_tr = state.desktop.transparency
+        let _ = state.desktop.refresh(state.paths)
+        if state.desktop.fonts != prev_fonts && !state.desktop.fonts.is_empty() {
+            changes.fonts_changed = true
+        }
+        if state.desktop.text_scale != prev_scale {
+            changes.scale_changed = true
+        }
+        if state.desktop.transparency != prev_tr {
+            changes.transparency_changed = true
+        }
+        let next_theme = Theme.system_from_home(state.home)
+        if next_theme != state.theme {
+            state.theme = move next_theme
+            changes.theme_changed = true
+        }
+    }
+    if hypr.poll_reloaded() {
+        let next_corners = read_hyprland_corners(state.hypr_dir)
+        if next_corners != state.corners {
+            state.corners = next_corners
+            changes.corners_changed = true
+        }
+    }
+    changes
+}
+
+/// Parses `[font] base-size` from Omarchy's `shell.toml`.
+pub fn text_scale_from_shell_toml(shell_toml: str) -> Option<TextScale> {
+    let doc = toml.parse_with(shell_toml, .V1_1) catch { toml.Error { .. } => return .None }
+    let font_val = doc.get("font")?
+    let base_val = font_val.get("base-size")?
+    let size: f32 = match base_val {
+        .Float { v } => v.to_f32()
+        .Int { v } => v.to_f32()
+        _ => return .None
+    }
+    TextScale.new(size / OMARCHY_BASELINE_FONT_SIZE)
+}
+
+priv fn run_fc_match_file(pattern: str) -> Option<str> needs { std.sys.Process } {
+    let cmd = std.sys.Command {
+        program: "fc-match"
+        args: [pattern.clone(), "-f", "%{file}"]
+        cwd: ""
+        stdout: .Capture
+        stderr: .Null
+        timeout_ns: 2_000_000_000u64
+    }
+    let out = std.sys.Process.run(cmd) catch {
+        std.sys.IoError { .. } => return .None
+        std.sys.Nonzero { .. } => return .None
+    }
+    let path = out.stdout.trim()
+    if path.is_empty() { .None } else { .Some(path) }
+}
+
+priv fn sibling_font_variant(regular: str, variant: str) -> Option<str> needs { std.sys.Fs } {
+    let exts = [".ttf", ".otf"]
+    for i in 0u64..2u64 {
+        let ext = exts[i]
+        let suffix = "-Regular${ext}"
+        if regular.ends_with(suffix) {
+            let stem = regular[0u64..regular.len() - suffix.len()].clone()
+            let cand = "${stem}-${variant}${ext}"
+            if std.sys.Fs.exists(cand) ?? false {
+                return .Some(move cand)
+            }
+        }
+    }
+    .None
+}
+
+pub fn discover_mono_fonts() -> MonoFonts needs { std.sys.Fs, std.sys.Process } {
+    let regular = run_fc_match_file("monospace") ?? ""
+    if regular.is_empty() {
+        return MonoFonts.empty()
+    }
+    let bold = match sibling_font_variant(regular, "Bold") {
+        .Some(p) => move p
+        .None => run_fc_match_file("monospace:bold") ?? regular.clone()
+    }
+    let italic = match sibling_font_variant(regular, "Italic") {
+        .Some(p) => move p
+        .None => run_fc_match_file("monospace:italic") ?? regular.clone()
+    }
+    let bold_italic = match sibling_font_variant(regular, "BoldItalic") {
+        .Some(p) => move p
+        .None => run_fc_match_file("monospace:bold:italic") ?? bold.clone()
+    }
+    MonoFonts { regular, bold, italic, bold_italic }
+}
+
+pub fn first_font_family(families: str) -> Option<str> {
+    let lines = families.lines()
+    if lines.len() == 0u64 { return .None }
+    let first_line = lines[0u64]
+    let parts = first_line.split(",")
+    if parts.len() == 0u64 { return .None }
+    let family = parts[0u64].trim()
+    if family.is_empty() { .None } else { .Some(family) }
+}
+
+/// Opens a folder or URL using `xdg-open` on Linux.
+pub fn open_with_system(target: str) -> Result<(), str> needs { std.sys.Process } {
+    let cmd = std.sys.Command {
+        program: "xdg-open"
+        args: [target.clone()]
+        cwd: ""
+        stdout: .Null
+        stderr: .Capture
+        timeout_ns: 5_000_000_000u64
+    }
+    try {
+        let _ = std.sys.Process.run(cmd)?
+        .Ok(())
+    } catch {
+        std.sys.IoError { kind, .. } => .Err("xdg-open failed: ${io_kind_label(kind)}")
+        std.sys.Nonzero { .. } => .Err("xdg-open exited with an error")
+    }
+}
+
+/// Runs `zenity --file-selection --directory` to pick a folder on Linux.
+/// Returns `.Ok(.Some(dir))` if chosen, `.Ok(.None)` if cancelled, `.Err(msg)` on error.
+pub fn choose_folder_dialog(title: str, initial_dir: str) -> Result<Option<str>, str> needs { std.sys.Process } {
+    let dialog_title = if title.is_empty() { "Choose folder" } else { title }
+    let args: Vec<str> = [
+        "--file-selection"
+        "--directory"
+        "--title=$dialog_title"
+    ]
+    if !initial_dir.is_empty() {
+        args.push("--filename=${trim_trailing_slashes(initial_dir)}/")
+    }
+    let cmd = std.sys.Command {
+        program: "zenity"
+        args: move args
+        cwd: ""
+        stdout: .Capture
+        stderr: .Capture
+        timeout_ns: 0u64
+    }
+    try {
+        let out = std.sys.Process.run(cmd)?
+        let chosen = out.stdout.trim()
+        if chosen.is_empty() {
+            .Ok(.None)
+        } else {
+            .Ok(.Some(chosen))
+        }
+    } catch {
+        std.sys.Nonzero { .. } => .Ok(.None)
+        std.sys.IoError { kind, .. } => {
+            .Err("Couldn't open folder picker (zenity): ${io_kind_label(kind)}")
+        }
+    }
+}

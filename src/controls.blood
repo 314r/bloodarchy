@@ -1,0 +1,891 @@
+namespace bloodarchy
+
+@derive(Copy, Eq, Show)
+pub enum ButtonVariant {
+    Primary
+    Outline
+    Secondary
+    Danger
+}
+
+@derive(Copy, Eq, Show)
+pub enum StatusTone {
+    Neutral
+    Accent
+    Success
+    Warning
+    Danger
+}
+
+pub struct ButtonOptions {
+    pub variant: ButtonVariant = .Secondary
+    pub disabled: bool = false
+    pub selected: bool = false
+    pub icon: Option<IconName> = .None
+    pub trailing_icon: Option<IconName> = .None
+    pub icon_secondary: bool = false
+    pub w: ui.Sizing = .Hug
+    pub h: ui.Sizing = .Hug
+    pub pad_x: f32 = 0.0
+    pub pad_y: f32 = 0.0
+    pub justify: ui.Justify = .Center
+    pub border_override: Option<ui.Color> = .None
+    pub bg_override: Option<ui.Color> = .None
+    pub radius_override: Option<f32> = .None
+    pub icon_size: f32 = 0.0
+}
+
+@derive(Copy)
+pub struct TabOptions {
+    pub count: u64 = 0u64
+    pub selected: bool = false
+    pub enabled: bool = true
+}
+
+@derive(Copy)
+pub struct InputOptions {
+    pub w: ui.Sizing = .Fill
+    pub h: f32 = 0.0
+    pub leading_icon: Option<IconName> = .None
+    pub trailing_icon: Option<IconName> = .None
+    pub focused: bool = false
+}
+
+@derive(Copy)
+pub struct SelectOptions {
+    pub w: ui.Sizing = .Fixed { pt: 240.0 }
+}
+
+@derive(Copy)
+pub struct DialogOptions {
+    pub alert: bool = false
+    pub width: f32 = 420.0
+}
+
+@derive(Copy)
+pub struct PopoverOptions {
+    pub align: ui.Align = .Start
+    pub justify: ui.Justify = .End
+    pub inset: ui.Insets = ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }
+}
+
+@derive(Eq, Show)
+pub struct MenuItem {
+    pub label: str
+    pub checked: bool = false
+    pub disabled: bool = false
+    pub danger: bool = false
+}
+
+/// Renders one Lucide icon from `ctx.icons` (or a layout-preserving fallback glyph
+/// before GPU upload / in headless unit tests).
+pub fn icon<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    name: IconName,
+    tone: IconTone,
+    size_pt: f32,
+    ctx: Context,
+) {
+    if ctx.icons.id(name, tone) is .Some(img_id) {
+        v.image(key, ui.Size { w: size_pt, h: size_pt }, img_id)
+        return
+    }
+    let fg = tone.color(ctx.theme)
+    let st = v.style(ui.Style {
+        color: .Some(fg)
+        font: ui.Font {
+            size_pt: size_pt * 0.9
+            face: if ctx.has_mono_faces { FACE_MONO_REGULAR } else { ui.FACE_MONO }
+            explicit_face: true
+            align: .Center
+        }
+        ..ui.Style.plain()
+    })
+    v.text_box(key, name.fallback_glyph(), .Fixed { pt: size_pt }, .Fixed { pt: size_pt }, st)
+}
+
+/// Omarchy button (`Primary`, `Outline`, `Secondary`, `Danger`) with hover/pressed/selected
+/// states, disabled dimming, and optional leading/trailing Lucide icons.
+pub fn button<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    options: ButtonOptions,
+    ctx: Context,
+    move msg: Option<Msg>,
+) {
+    let t = ctx.theme
+    let rem = ctx.rem
+    let fg = match options.variant {
+        .Primary => t.on_accent
+        .Outline => t.foreground
+        .Secondary => t.foreground
+        .Danger => t.danger
+    }
+    let border_col = match options.border_override {
+        .Some(c) => c
+        .None => match options.variant {
+            .Primary => t.accent
+            .Outline => t.control_border()
+            .Secondary => ui.Color.clear()
+            .Danger => ui.Color.clear()
+        }
+    }
+    let base_bg = match options.bg_override {
+        .Some(c) => c
+        .None => match options.variant {
+            .Primary => t.accent
+            _ => if options.selected { t.selected_fill() } else { ui.Color.clear() }
+        }
+    }
+    let hover_bg = match options.variant {
+        .Primary => blend_srgb(t.accent, t.on_accent, 0.12)
+        _ => t.hover_fill()
+    }
+    let pressed_bg = match options.variant {
+        .Primary => blend_srgb(t.accent, t.on_accent, 0.22)
+        _ => t.pressed_fill()
+    }
+    let hover_border = match options.variant {
+        .Primary => t.accent
+        _ => t.focus_border()
+    }
+
+    let px = if options.pad_x > 0.0 { options.pad_x } else { rem * 0.625 }
+    let py = if options.pad_y > 0.0 { options.pad_y } else { rem * 0.375 }
+    let rad = match options.radius_override {
+        .Some(r) => r
+        .None => ctx.corners.md
+    }
+    let icon_pt = if options.icon_size > 0.0 { options.icon_size } else { rem * 0.875 }
+
+    let st = if options.disabled {
+        v.style(ui.Style {
+            bg: .Some(base_bg)
+            border_w: 1.0
+            border: .Some(border_col)
+            radius: rad
+            opacity: 0.45
+            ..ui.Style.plain()
+        })
+    } else {
+        v.style(ui.Style {
+            bg: .Some(base_bg)
+            hover_bg: .Some(hover_bg)
+            pressed_bg: .Some(pressed_bg)
+            border_w: 1.0
+            border: .Some(border_col)
+            hover_border: .Some(hover_border)
+            pressed_border: .Some(hover_border)
+            radius: rad
+            ..ui.Style.plain()
+        })
+    }
+
+    let b = ui.Box {
+        style: st
+        w: options.w
+        h: options.h
+        gap: rem * 0.5
+        align: .Center
+        justify: options.justify
+        pad: ui.Insets.xy(px, py)
+        ..ui.Box.hug()
+    }
+
+    let label_st = v.style(ui.Style {
+        color: .Some(fg)
+        font: ctx.font(0.75, options.variant == .Primary)
+        ..ui.Style.plain()
+    })
+
+    let icon_tone = match options.variant {
+        .Primary => IconTone.OnAccent
+        .Danger => IconTone.Danger
+        _ => if options.icon_secondary { IconTone.Secondary } else { IconTone.Foreground }
+    }
+
+    v.row(key, b) { mut v =>
+        if !options.disabled {
+            if move msg is .Some(m) {
+                v.on_click(move m)
+            }
+        }
+        if options.icon is .Some(ic) {
+            icon(mut v, "icon", ic, icon_tone, icon_pt, ctx)
+        }
+        if !label.is_empty() {
+            v.text("label", label, label_st)
+        }
+        if options.trailing_icon is .Some(tic) {
+            icon(mut v, "trailing-icon", tic, icon_tone, icon_pt, ctx)
+        }
+    }
+}
+
+/// Dialog action button with Omarchy's explicit border hierarchy (`Secondary`, `Outline`, `Danger`, `Primary`).
+pub fn dialog_button<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    variant: ButtonVariant,
+    ctx: Context,
+    move msg: Msg,
+) {
+    let t = ctx.theme
+    let border_col = match variant {
+        .Primary => t.accent
+        .Secondary => t.control_border()
+        .Outline => t.foreground
+        .Danger => t.danger
+    }
+    let bg_override: Option<ui.Color> = match variant {
+        .Primary => .None
+        _ => .Some(ui.Color.clear())
+    }
+    button(
+        mut v,
+        key,
+        label,
+        ButtonOptions {
+            variant
+            border_override: .Some(border_col)
+            bg_override
+            ..ButtonOptions {}
+        },
+        ctx,
+        .Some(move msg),
+    )
+}
+
+/// Header panel tab (`LABEL <count>`) with uppercase bold title, optional count, and 2 pt accent underline.
+pub fn panel_tab<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    label_upper: str,
+    options: TabOptions,
+    ctx: Context,
+    move msg: Msg,
+) {
+    let t = ctx.theme
+    let rem = ctx.rem
+    let selected = options.selected
+    let enabled = options.enabled
+    let count = options.count
+    let outer_st = v.style(ui.Style {
+        opacity: if enabled { 1.0 } else { 0.45 }
+        ..ui.Style.plain()
+    })
+    let text_col = if selected { t.bright } else { t.secondary }
+    let label_st = v.style(ui.Style {
+        color: .Some(text_col)
+        hover_color: if enabled && !selected { .Some(t.foreground) } else { .None }
+        inherit_hover: true
+        font: ctx.font(0.6875, true)
+        ..ui.Style.plain()
+    })
+    let count_st = v.style(ui.Style {
+        color: .Some(t.secondary)
+        font: ctx.font(0.6875, false)
+        ..ui.Style.plain()
+    })
+    let line_st = v.style(ui.Style {
+        bg: .Some(if selected { t.accent } else { ui.Color.clear() })
+        ..ui.Style.plain()
+    })
+
+    v.col(key, ui.Box {
+        style: outer_st
+        w: .Hug
+        h: .Fill
+        justify: .SpaceBetween
+        ..ui.Box.hug()
+    }) { mut v =>
+        if enabled {
+            v.on_click(move msg)
+        }
+        v.spacer("top-pad", .Fixed { pt: 1.0 }, .Fixed { pt: 2.0 })
+        v.row("inner", ui.Box {
+            w: .Hug
+            h: .Hug
+            gap: rem * 0.375
+            align: .Center
+            pad: ui.Insets.xy(rem * 0.5, 0.0)
+            ..ui.Box.hug()
+        }) { mut v =>
+            v.text("label", label_upper, label_st)
+            if count > 0u64 {
+                v.text("count", "${count}", count_st)
+            }
+        }
+        v.rect("underline", ui.Box {
+            style: line_st
+            w: .Fill
+            h: .Fixed { pt: 2.0 }
+            ..ui.Box.hug()
+        })
+    }
+}
+
+/// Single-choice Omarchy button strip (e.g., Omarchy / Light / Dark).
+@inline
+pub fn segmented<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    labels: [str],
+    selected: u64,
+    ctx: Context,
+    on_pick: |u64| -> Msg,
+) {
+    v.row(key, ui.Box {
+        w: .Hug
+        h: .Hug
+        gap: ctx.rem * 0.375
+        align: .Center
+        ..ui.Box.hug()
+    }) { mut v =>
+        for i in 0u64..labels.len() {
+            button(
+                mut v,
+                "opt-$i",
+                labels[i],
+                ButtonOptions {
+                    variant: .Outline
+                    selected: i == selected
+                    ..ButtonOptions {}
+                },
+                ctx,
+                .Some(on_pick(i)),
+            )
+        }
+    }
+}
+
+/// Omarchy-framed single-line text input wrapping `ui.View.text_field` with optional icon slots.
+pub fn input_field<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    placeholder: str,
+    field: ui.TextField,
+    options: InputOptions,
+    ctx: Context,
+    on_change: |move ui.FieldChange| -> Msg,
+) {
+    let t = ctx.theme
+    let rem = ctx.rem
+    let field_h = if options.h > 0.0 { options.h } else { rem * 1.9 }
+    let frame_st = v.style(ui.Style {
+        bg: .Some(if options.focused { t.hover_fill() } else { t.normal_fill() })
+        border_w: 1.0
+        border: .Some(if options.focused { t.focus_border() } else { t.control_border() })
+        radius: ctx.corners.md
+        ..ui.Style.plain()
+    })
+    let inner_st = v.style(ui.Style {
+        bg: .Some(ui.Color.clear())
+        color: .Some(t.foreground)
+        font: ctx.body_font()
+        pad: ui.Insets.xy(rem * 0.25, rem * 0.25)
+        ..ui.Style.plain()
+    })
+
+    v.row(key, ui.Box {
+        style: frame_st
+        w: options.w
+        h: .Fixed { pt: field_h }
+        gap: rem * 0.375
+        align: .Center
+        pad: ui.Insets.xy(rem * 0.5, 0.0)
+        ..ui.Box.hug()
+    }) { mut v =>
+        if options.leading_icon is .Some(ic) {
+            icon(mut v, "prefix", ic, .Secondary, rem * 0.875, ctx)
+        }
+        v.text_field(
+            "input",
+            placeholder,
+            field,
+            ui.FieldSpec {
+                w: .Fill
+                h: .Fill
+                font: .Some(ctx.body_font())
+                style: inner_st
+            },
+            on_change,
+        )
+        if options.trailing_icon is .Some(ic) {
+            icon(mut v, "suffix", ic, .Secondary, rem * 0.875, ctx)
+        }
+    }
+}
+
+/// Omarchy dropdown select trigger with inline expandable option list and keyboard cursor highlight.
+@inline
+pub fn select<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    placeholder: str,
+    options: [str],
+    selected: Option<u64>,
+    open: bool,
+    cursor: u64,
+    spec: SelectOptions,
+    ctx: Context,
+    move on_toggle: Msg,
+    on_pick: |u64| -> Msg,
+) {
+    let t = ctx.theme
+    let rem = ctx.rem
+    let has_sel = selected is .Some(ix) && ix < options.len()
+    let trig_st = v.style(ui.Style {
+        bg: .Some(t.normal_fill())
+        hover_bg: .Some(t.hover_fill())
+        pressed_bg: .Some(t.pressed_fill())
+        border_w: 1.0
+        border: .Some(if open { t.focus_border() } else { t.control_border() })
+        hover_border: .Some(t.focus_border())
+        radius: ctx.corners.md
+        ..ui.Style.plain()
+    })
+    let trig_lbl_st = v.style(ui.Style {
+        color: .Some(if has_sel { t.foreground } else { t.secondary })
+        font: ctx.body_font()
+        ..ui.Style.plain()
+    })
+
+    v.col(key, ui.Box {
+        w: spec.w
+        h: .Hug
+        gap: rem * 0.25
+        ..ui.Box.hug()
+    }) { mut v =>
+        v.row("trigger", ui.Box {
+            style: trig_st
+            w: .Fill
+            h: .Hug
+            align: .Center
+            justify: .SpaceBetween
+            pad: ui.Insets.xy(rem * 0.625, rem * 0.375)
+            ..ui.Box.hug()
+        }) { mut v =>
+            v.on_click(move on_toggle)
+            if selected is .Some(ix) && ix < options.len() {
+                v.text("label", options[ix], trig_lbl_st)
+            } else {
+                v.text("label", placeholder, trig_lbl_st)
+            }
+            icon(
+                mut v,
+                "chevron",
+                if open { .ChevronUp } else { .ChevronDown },
+                .Foreground,
+                rem * 0.875,
+                ctx,
+            )
+        }
+
+        if open && options.len() > 0u64 {
+            let panel_st = v.style(ui.Style {
+                bg: .Some(t.background)
+                border_w: 1.0
+                border: .Some(t.control_border())
+                radius: ctx.corners.md
+                ..ui.Style.plain()
+            })
+            let item_lbl_st = ctx.body_style(mut v)
+            v.col("list", ui.Box {
+                style: panel_st
+                w: .Fill
+                h: .Hug
+                gap: rem * 0.125
+                pad: ui.Insets.all(rem * 0.25)
+                ..ui.Box.hug()
+            }) { mut v =>
+                for i in 0u64..options.len() {
+                    let is_selected = selected == .Some(i)
+                    let is_cursor = i == cursor
+                    let row_bg = if is_cursor {
+                        t.hover_fill()
+                    } else if is_selected {
+                        t.selected_fill()
+                    } else {
+                        ui.Color.clear()
+                    }
+                    let row_st = v.style(ui.Style {
+                        bg: .Some(row_bg)
+                        hover_bg: .Some(t.hover_fill())
+                        pressed_bg: .Some(t.pressed_fill())
+                        radius: ctx.corners.md
+                        ..ui.Style.plain()
+                    })
+                    v.row_at("option", i, ui.Box {
+                        style: row_st
+                        w: .Fill
+                        h: .Fixed { pt: rem * 1.75 }
+                        align: .Center
+                        justify: .SpaceBetween
+                        pad: ui.Insets.xy(rem * 0.5, 0.0)
+                        ..ui.Box.hug()
+                    }) { mut v =>
+                        v.on_click(on_pick(i))
+                        v.text("label", options[i], item_lbl_st)
+                        if is_selected {
+                            icon(mut v, "check", .Check, .Foreground, rem * 0.875, ctx)
+                        } else {
+                            v.spacer("no-check", .Fixed { pt: rem * 0.875 }, .Fixed { pt: rem * 0.875 })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Omarchy action menu panel with checkmarks, danger items, disabled rows, and cursor highlight.
+@inline
+pub fn menu_panel<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    items: [MenuItem],
+    cursor: u64,
+    width: f32,
+    ctx: Context,
+    on_pick: |u64| -> Msg,
+) {
+    let t = ctx.theme
+    let rem = ctx.rem
+    let panel_st = v.style(ui.Style {
+        bg: .Some(t.background)
+        border_w: 1.0
+        border: .Some(t.border)
+        radius: ctx.corners.md
+        ..ui.Style.plain()
+    })
+    let normal_lbl_st = ctx.body_style(mut v)
+    let danger_lbl_st = v.style(ui.Style {
+        color: .Some(t.danger)
+        font: ctx.body_font()
+        ..ui.Style.plain()
+    })
+
+    v.col(key, ui.Box {
+        style: panel_st
+        w: .Fixed { pt: width }
+        h: .Hug
+        gap: rem * 0.125
+        pad: ui.Insets.all(rem * 0.375)
+        ..ui.Box.hug()
+    }) { mut v =>
+        for i in 0u64..items.len() {
+            let item = items[i]
+            let is_cursor = !item.disabled && i == cursor
+            let row_st = if item.disabled {
+                v.style(ui.Style {
+                    opacity: 0.45
+                    radius: ctx.corners.md
+                    ..ui.Style.plain()
+                })
+            } else {
+                v.style(ui.Style {
+                    bg: .Some(if is_cursor { t.hover_fill() } else { ui.Color.clear() })
+                    hover_bg: .Some(t.hover_fill())
+                    pressed_bg: .Some(t.pressed_fill())
+                    radius: ctx.corners.md
+                    ..ui.Style.plain()
+                })
+            }
+            v.row_at("item", i, ui.Box {
+                style: row_st
+                w: .Fill
+                h: .Fixed { pt: rem * 1.75 }
+                align: .Center
+                justify: .SpaceBetween
+                pad: ui.Insets.xy(rem * 0.5, 0.0)
+                ..ui.Box.hug()
+            }) { mut v =>
+                if !item.disabled {
+                    v.on_click(on_pick(i))
+                }
+                v.text("label", item.label, if item.danger { danger_lbl_st } else { normal_lbl_st })
+                if item.checked {
+                    icon(
+                        mut v,
+                        "check",
+                        .Check,
+                        if item.danger { .Danger } else { .Foreground },
+                        rem * 0.875,
+                        ctx,
+                    )
+                } else {
+                    v.spacer("no-check", .Fixed { pt: rem * 0.875 }, .Fixed { pt: rem * 0.875 })
+                }
+            }
+        }
+    }
+}
+
+/// Full-viewport modal / alert dialog overlay (`60%` black backdrop, opaque `theme.background`
+/// popup card with `theme.border` and `corners.md`, keyboard Escape and optional alert Enter).
+@inline
+pub fn modal_dialog<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    options: DialogOptions,
+    ctx: Context,
+    move on_cancel: Msg,
+    move on_confirm: Option<Msg>,
+    body: |mut ui.View<Msg>| -> (),
+) {
+    let t = ctx.theme
+    let rem = ctx.rem
+    let backdrop_st = v.style(ui.Style {
+        bg: .Some(ui.Color { r: 0.0, g: 0.0, b: 0.0, a: 0.6 })
+        overlay: true
+        blocks_input: true
+        ..ui.Style.plain()
+    })
+    let vw = v.vp().w
+    let max_popup_w = if vw > rem * 4.0 { vw - rem * 2.0 } else { options.width }
+    let final_w = if options.width < max_popup_w { options.width } else { max_popup_w }
+
+    let popup_st = v.style(ui.Style {
+        bg: .Some(t.background)
+        border_w: 1.0
+        border: .Some(t.border)
+        radius: ctx.corners.md
+        ..ui.Style.plain()
+    })
+
+    v.stack(key, ui.Box {
+        style: backdrop_st
+        w: .Fill
+        h: .Fill
+        align: .Center
+        justify: .Center
+        ..ui.Box.fill()
+    }) { mut v =>
+        if !options.alert {
+            v.col("backdrop", ui.Box {
+                w: .Fill
+                h: .Fill
+                ..ui.Box.fill()
+            }) { mut v =>
+                v.on_click(on_cancel.clone())
+            }
+        }
+        v.key(ui.KeyIn.Escape, ui.Mods {}, move on_cancel)
+        if options.alert {
+            if move on_confirm is .Some(cm) {
+                v.key(ui.KeyIn.Enter, ui.Mods {}, move cm)
+            }
+        }
+
+        v.col("center", ui.Box {
+            w: .Fill
+            h: .Fill
+            align: .Center
+            justify: .Center
+            ..ui.Box.fill()
+        }) { mut v =>
+            v.col("popup", ui.Box {
+                style: popup_st
+                w: .Fixed { pt: final_w }
+                h: .Hug
+                gap: rem * 0.875
+                pad: ui.Insets.all(rem * 1.125)
+                ..ui.Box.hug()
+            }) { mut v =>
+                body(mut v)
+            }
+            v.on_input { move e =>
+                match e.kind {
+                    .Down { .. } => .Take
+                    _ => .Pass
+                }
+            }
+        }
+    }
+}
+
+/// Full-viewport overlay popover with click-outside dismissal, Escape closing, and anchored content.
+@inline
+pub fn popover<Msg: std.Clone>(
+    mut v: ui.View<Msg>,
+    key: str,
+    options: PopoverOptions,
+    move on_close: Msg,
+    body: |mut ui.View<Msg>| -> (),
+) {
+    let overlay_st = v.style(ui.Style {
+        overlay: true
+        blocks_input: true
+        ..ui.Style.plain()
+    })
+    v.stack(key, ui.Box {
+        style: overlay_st
+        w: .Fill
+        h: .Fill
+        ..ui.Box.fill()
+    }) { mut v =>
+        v.col("backdrop", ui.Box {
+            w: .Fill
+            h: .Fill
+            ..ui.Box.fill()
+        }) { mut v =>
+            v.on_click(on_close.clone())
+        }
+        v.key(ui.KeyIn.Escape, ui.Mods {}, move on_close)
+
+        v.col("anchor", ui.Box {
+            w: .Fill
+            h: .Fill
+            align: options.align
+            justify: options.justify
+            pad: options.inset
+            ..ui.Box.fill()
+        }) { mut v =>
+            body(mut v)
+            v.on_input { move e =>
+                match e.kind {
+                    .Down { .. } => .Take
+                    _ => .Pass
+                }
+            }
+        }
+    }
+}
+
+priv fn status_colors(tone: StatusTone, t: Theme) -> (ui.Color, ui.Color, ui.Color, IconName, IconTone) {
+    match tone {
+        .Neutral => (t.normal_fill(), t.control_border(), t.foreground, .Info, .Secondary)
+        .Accent => (blend_srgb(t.background, t.accent, 0.12), blend_srgb(t.background, t.accent, 0.45), t.accent, .Info, .Accent)
+        .Success => (blend_srgb(t.background, t.success, 0.12), blend_srgb(t.background, t.success, 0.45), t.success, .CheckCircle, .Success)
+        .Warning => (blend_srgb(t.background, t.warning, 0.12), blend_srgb(t.background, t.warning, 0.45), t.warning, .AlertTriangle, .Warning)
+        .Danger => (blend_srgb(t.background, t.danger, 0.12), blend_srgb(t.background, t.danger, 0.45), t.danger, .AlertTriangle, .Danger)
+    }
+}
+
+/// Compact Omarchy status badge.
+pub fn badge<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    tone: StatusTone,
+    ctx: Context,
+) {
+    let (bg, border, fg, _, _) = status_colors(tone, ctx.theme)
+    let rem = ctx.rem
+    let st = v.style(ui.Style {
+        bg: .Some(bg)
+        border_w: 1.0
+        border: .Some(border)
+        radius: ctx.corners.sm
+        ..ui.Style.plain()
+    })
+    let lbl_st = v.style(ui.Style {
+        color: .Some(fg)
+        font: ctx.font(0.6875, true)
+        ..ui.Style.plain()
+    })
+    v.row(key, ui.Box {
+        style: st
+        w: .Hug
+        h: .Hug
+        align: .Center
+        pad: ui.Insets.xy(rem * 0.45, rem * 0.15)
+        ..ui.Box.hug()
+    }) { mut v =>
+        v.text("label", label, lbl_st)
+    }
+}
+
+/// Inline Omarchy feedback banner with a matching status icon.
+pub fn alert<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    message: str,
+    tone: StatusTone,
+    ctx: Context,
+) {
+    let (bg, border, fg, ic, ic_tone) = status_colors(tone, ctx.theme)
+    let rem = ctx.rem
+    let st = v.style(ui.Style {
+        bg: .Some(bg)
+        border_w: 1.0
+        border: .Some(border)
+        radius: ctx.corners.md
+        ..ui.Style.plain()
+    })
+    let msg_st = v.style(ui.Style {
+        color: .Some(fg)
+        font: ctx.body_font()
+        ..ui.Style.plain()
+    })
+    v.row(key, ui.Box {
+        style: st
+        w: .Fill
+        h: .Hug
+        gap: rem * 0.5
+        align: .Center
+        pad: ui.Insets.xy(rem * 0.75, rem * 0.5)
+        ..ui.Box.hug()
+    }) { mut v =>
+        icon(mut v, "icon", ic, ic_tone, rem * 0.875, ctx)
+        v.text_box("message", message, .Fill, .Hug, msg_st)
+    }
+}
+
+/// Omarchy settings section: uppercase muted heading, caller body, and optional muted help text.
+@inline
+pub fn section<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    heading_upper: str,
+    help: str,
+    ctx: Context,
+    body: |mut ui.View<Msg>| -> (),
+) {
+    let heading_st = ctx.heading_style(mut v)
+    let help_st = ctx.secondary_style(mut v)
+    v.col(key, ui.Box {
+        w: .Fill
+        h: .Hug
+        gap: ctx.rem * 0.5
+        ..ui.Box.hug()
+    }) { mut v =>
+        v.text("heading", heading_upper, heading_st)
+        body(mut v)
+        if !help.is_empty() {
+            v.text_box("help", help, .Fill, .Hug, help_st)
+        }
+    }
+}
+
+/// 1 pt horizontal hairline divider using `ctx.theme.divider()`.
+pub fn hdivider<Msg>(mut v: ui.View<Msg>, key: str, ctx: Context) {
+    let st = v.style(ui.Style {
+        bg: .Some(ctx.theme.divider())
+        ..ui.Style.plain()
+    })
+    v.rect(key, ui.Box {
+        style: st
+        w: .Fill
+        h: .Fixed { pt: 1.0 }
+        ..ui.Box.hug()
+    })
+}
+
+/// 1 pt vertical hairline divider using `ctx.theme.divider()`.
+pub fn vdivider<Msg>(mut v: ui.View<Msg>, key: str, ctx: Context) {
+    let st = v.style(ui.Style {
+        bg: .Some(ctx.theme.divider())
+        ..ui.Style.plain()
+    })
+    v.rect(key, ui.Box {
+        style: st
+        w: .Fixed { pt: 1.0 }
+        h: .Fill
+        ..ui.Box.hug()
+    })
+}

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Builds and runs the bloodarchy showcase app.
+set -eu
+
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.blood/bin:$PATH"
+export BLOOD_CC="$PWD/bin/wgpu-cc"
+mkdir -p target
+
+blood build showcase.main -o target/bloodarchy-showcase
+exec ./target/bloodarchy-showcase "$@"

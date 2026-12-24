@@ -1,0 +1,24 @@
+namespace bloodarchy
+
+test "every bundled Lucide icon rasterizes cleanly via pkg/svg" {
+    for name in ALL_ICONS {
+        let surf = rasterize_icon(name, "#a9b1d6", 32u64)?
+        assert surf.width == 32u64
+        assert surf.height == 32u64
+        assert surf.pixels.len() == 32u64 * 32u64 * 4u64
+        let non_zero = false
+        for i in 0u64..surf.pixels.len() {
+            if surf.pixels[i] != 0u8 {
+                non_zero = true
+                break
+            }
+        }
+        assert non_zero
+    }
+}
+
+test "rasterize_svg supports custom Lucide paths and clamps size" {
+    let surf = rasterize_svg("<circle cx=\"12\" cy=\"12\" r=\"6\"/>", "#7aa2f7", 4u64)?
+    assert surf.width == 8u64
+    assert surf.height == 8u64
+}

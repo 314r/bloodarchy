@@ -1,0 +1,11 @@
+#!/bin/sh
+# Runs typecheck, tests, and the third-party license check for bloodarchy.
+set -eu
+
+cd "$(dirname "$0")/.."
+export PATH="$HOME/.blood/bin:$PATH"
+export BLOOD_CC="$PWD/bin/wgpu-cc"
+
+blood check src/ examples/showcase/src/
+blood test src/ "$@"
+python3 tools/third-party-licenses --check

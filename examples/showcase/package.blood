@@ -1,0 +1,13 @@
+Package {
+    name: "showcase"
+    version: "0.1.0"
+    src: "src"
+    entry: "showcase.main"
+    deps: [
+        Dep { name: "bloodarchy", allow_ffi: true }
+        Dep { name: "ui", allow_ffi: true }
+        Dep { name: "ui.app", allow_ffi: true }
+        Dep { name: "ui.tokens" }
+    ]
+    ffi: Ffi {}
+}

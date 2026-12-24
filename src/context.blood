@@ -1,0 +1,86 @@
+namespace bloodarchy
+
+/// Bundled Omarchy presentation state passed by borrow into every `bloodarchy` control.
+pub struct Context {
+    pub theme: Theme
+    pub corners: Corners
+    pub icons: IconAtlas
+    pub rem: f32
+    pub has_mono_faces: bool
+}
+
+/// Creates a `Context` with an empty `IconAtlas` (fallback glyphs until `with_icons` / `IconAtlas.sync`).
+pub fn Context.new(theme: Theme, corners: Corners, rem: f32) -> Context {
+    Context {
+        theme: theme.clone()
+        corners
+        icons: IconAtlas.empty()
+        rem: if std.f32.is_finite(rem) && rem > 0.0 { rem } else { BASE_REM_SIZE }
+        has_mono_faces: false
+    }
+}
+
+/// Builds a `Context` from a `DesktopState`, a user zoom `TextPercent`, and a window's `IconAtlas`.
+pub fn Context.from_desktop(state: DesktopState, zoom: TextPercent, icons: IconAtlas) -> Context {
+    Context {
+        theme: state.theme.clone()
+        corners: state.corners
+        icons: icons.clone()
+        rem: rem_px(state.desktop.text_scale, zoom)
+        has_mono_faces: !state.desktop.fonts.is_empty()
+    }
+}
+
+/// Returns a `ui.Font` using the registered Omarchy monospace face (or `ui.FACE_MONO` fallback).
+priv fn mono_font(size_pt: f32, bold: bool, has_mono_faces: bool) -> ui.Font {
+    let face = if has_mono_faces {
+        if bold { FACE_MONO_BOLD } else { FACE_MONO_REGULAR }
+    } else {
+        ui.FACE_MONO
+    }
+    ui.Font { size_pt, face, explicit_face: true, align: .Left }
+}
+
+pub fn Context.font(ctx: Context, rem_scale: f32, bold: bool) -> ui.Font {
+    mono_font(ctx.rem * rem_scale, bold, ctx.has_mono_faces)
+}
+
+pub fn Context.body_font(ctx: Context) -> ui.Font {
+    ctx.font(0.75, false)
+}
+
+pub fn Context.heading_font(ctx: Context) -> ui.Font {
+    ctx.font(0.6875, true)
+}
+
+pub fn Context.body_style<Msg>(ctx: Context, mut v: ui.View<Msg>) -> ui.StyleId {
+    v.style(ui.Style {
+        color: .Some(ctx.theme.foreground)
+        font: ctx.body_font()
+        ..ui.Style.plain()
+    })
+}
+
+pub fn Context.bold_style<Msg>(ctx: Context, mut v: ui.View<Msg>) -> ui.StyleId {
+    v.style(ui.Style {
+        color: .Some(ctx.theme.foreground)
+        font: ctx.font(0.75, true)
+        ..ui.Style.plain()
+    })
+}
+
+pub fn Context.secondary_style<Msg>(ctx: Context, mut v: ui.View<Msg>) -> ui.StyleId {
+    v.style(ui.Style {
+        color: .Some(ctx.theme.secondary)
+        font: ctx.body_font()
+        ..ui.Style.plain()
+    })
+}
+
+pub fn Context.heading_style<Msg>(ctx: Context, mut v: ui.View<Msg>) -> ui.StyleId {
+    v.style(ui.Style {
+        color: .Some(ctx.theme.secondary)
+        font: ctx.heading_font()
+        ..ui.Style.plain()
+    })
+}

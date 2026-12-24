@@ -1,0 +1,77 @@
+namespace bloodarchy
+
+test "omarchy transparency toggles follow precedence rules" {
+    provide { std.sys.MemFs } {
+        let p = OmarchyPaths.new("/home", "/home/.local/state")
+        assert p.transparency() == .Opaque
+
+        std.sys.Fs.make_dir_all(p.current)?
+        std.sys.Fs.make_dir_all(p.toggles)?
+        assert p.transparency() == .Transparent
+
+        std.sys.Fs.write(path_join(p.toggles, "window-glassy.lua"), [])?
+        assert p.transparency() == .Glassy
+
+        std.sys.Fs.write(path_join(p.toggles, "window-opaque.lua"), [])?
+        assert p.transparency() == .Opaque
+
+        assert Transparency.Opaque.alpha(true) == 1.0
+        assert Transparency.Transparent.alpha(true) == WINDOW_OPACITY_ACTIVE
+        assert Transparency.Glassy.alpha(false) == GLASS_OPACITY * WINDOW_OPACITY_INACTIVE
+    }
+}
+
+test "shell.toml user text size takes precedence over theme text size" {
+    provide { std.sys.MemFs } {
+        let p = OmarchyPaths.new("/home", "/home/.local/state")
+        std.sys.Fs.make_dir_all(p.theme_dir())?
+        std.sys.Fs.make_dir_all(p.config)?
+
+        assert p.text_scale().value == 1.0
+
+        std.sys.Fs.write(path_join(p.theme_dir(), "shell.toml"), std.bytes.of_str("[font]\nbase-size = 18\n"))?
+        assert p.text_scale().value == 1.5
+
+        std.sys.Fs.write(path_join(p.config, "shell.toml"), std.bytes.of_str("[font]\nbase-size = 24\n"))?
+        assert p.text_scale().value == 2.0
+
+        std.sys.Fs.write(path_join(p.config, "shell.toml"), std.bytes.of_str("[bar]\nsize = 3\n"))?
+        assert p.text_scale().value == 1.5
+    }
+}
+
+test "text_scale_from_shell_toml handles floats, integers, and invalid input" {
+    assert text_scale_from_shell_toml("[font]\nbase-size = 16") == .Some(TextScale { value: 16.0 / 12.0 })
+    assert text_scale_from_shell_toml("[font]\nbase-size = 13.5") == .Some(TextScale { value: 13.5 / 12.0 })
+    assert text_scale_from_shell_toml("[bar]\nsize = 3") is .None
+    assert text_scale_from_shell_toml("[font]\nbase-size = 0") is .None
+    assert text_scale_from_shell_toml("not toml =") is .None
+}
+
+test "TextPercent snaps to steps of 10 within bounds and computes rem_px" {
+    assert TextPercent.nearest(50u32).value == TEXT_PERCENT_MIN
+    assert TextPercent.nearest(94u32).value == 90u32
+    assert TextPercent.nearest(95u32).value == 100u32
+    assert TextPercent.nearest(250u32).value == TEXT_PERCENT_MAX
+    assert TextPercent.default_val().larger().value == 110u32
+    assert TextPercent.default_val().smaller().value == 90u32
+    assert rem_px(TextScale { value: 1.5 }, TextPercent { value: 100u32 }) == 24.0
+}
+
+test "OmarchySnapshot detects live file modifications" {
+    provide { std.sys.MemFs } {
+        let p = OmarchyPaths.new("/home", "/home/.local/state")
+        std.sys.Fs.make_dir_all(p.theme_dir())?
+        let before = p.snapshot()
+        std.sys.Fs.write(path_join(p.theme_dir(), "colors.toml"), std.bytes.of_str("background = '#000000'\n"))?
+        let after = p.snapshot()
+        assert before != after
+    }
+}
+
+test "first_font_family extracts the primary alias" {
+    assert first_font_family("JetBrainsMono Nerd Font,JetBrainsMono NF\n") == .Some("JetBrainsMono Nerd Font")
+    assert first_font_family("Menlo") == .Some("Menlo")
+    assert first_font_family("") is .None
+    assert first_font_family("\n") is .None
+}

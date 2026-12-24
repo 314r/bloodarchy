@@ -1,0 +1,506 @@
+namespace showcase
+
+@derive(Copy, Eq, Show)
+enum WinId {
+    Main
+}
+
+enum Msg {
+    SelectTab { idx: u64 }
+    SelectViewMode { idx: u64 }
+    SetZoom { zoom: bloodarchy.TextPercent }
+    SearchChange { change: ui.FieldChange }
+    ToggleDropdown
+    PickDropdown { idx: u64 }
+    OpenDialog
+    CancelDialog
+    ConfirmDialog
+    TogglePopover
+    ClosePopover
+    PickPopover { idx: u64 }
+    PrimaryAction
+    WindowChanged { info: ui.WindowInfo }
+    RequestQuit
+}
+
+struct App {
+    omarchy: bloodarchy.DesktopState
+    view_mode: u64 = 0u64
+    zoom: bloodarchy.TextPercent = bloodarchy.TextPercent.default_val()
+    icons: bloodarchy.IconAtlas = bloodarchy.IconAtlas.empty()
+    icons_ready: bool = false
+    win_info: ui.WindowInfo = ui.WindowInfo { w: 860.0, h: 620.0, scale: 1.0, focused: true }
+    active_tab: u64 = 0u64
+    search: ui.TextField = ui.TextField {}
+    dropdown_open: bool = false
+    dropdown_selected: Option<u64> = .Some(1u64)
+    dialog_open: bool = false
+    popover_open: bool = false
+    copy_idx: u64 = 0u64
+    action_count: u64 = 0u64
+    status_line: str = "Following live Omarchy desktop theme, corners, and font."
+    should_quit: bool = false
+}
+
+pub fn main() -> u8 {
+    provide {
+        ui.WindowHost,
+        std.sys.SystemEnv,
+        std.sys.SystemFs,
+        std.sys.Clock.Live,
+        std.sys.SystemProcess,
+        std.sys.Unix.Live,
+        std.os.Libc,
+    } {
+        run_main()
+    }
+}
+
+priv fn run_main() -> u8 needs {
+    std.sys.Env,
+    std.sys.Fs,
+    std.sys.Process,
+    std.sys.Unix,
+    std.os.Libc,
+    ui.WindowHost,
+} {
+    let args = std.os.args()
+    let headless_out: Option<str> = .None
+    let i = 0u64
+    while i < args.len() {
+        let a = args[i]
+        if a == "--headless-render" && i + 1u64 < args.len() {
+            headless_out = .Some(args[i + 1u64].clone())
+            i += 2u64
+            continue
+        }
+        i += 1u64
+    }
+    if headless_out is .Some(out_path) {
+        return run_headless(out_path)
+    }
+    run_desktop()
+}
+
+priv fn declare_shell(app: App, mut sh: ui.app.Shell<WinId, Msg>) {
+    if !app.should_quit {
+        sh.window_with(
+            .Main,
+            "Bloodarchy Showcase",
+            ui.app.WindowSpec {
+                kind: .Standard {
+                    initial_size: ui.app.Size { w: 860.0, h: 620.0 }
+                    min: .Some(ui.app.Size { w: 520.0, h: 400.0 })
+                    close: .Ask
+                }
+                theme: app.omarchy.theme.ui_token_theme()
+                capacity: 512u64
+            },
+        )
+        sh.on_change { info => .WindowChanged { info } }
+        sh.on_close(.RequestQuit)
+    }
+    sh.on_quit(.RequestQuit)
+}
+
+priv fn draw_window(_id: WinId, app: App, mut v: ui.View<Msg>) {
+    let ctx = bloodarchy.Context.from_desktop(app.omarchy, app.zoom, app.icons)
+    let t = ctx.theme
+    let rem = ctx.rem
+    let alpha = app.omarchy.desktop.transparency.alpha(app.win_info.focused)
+    let root_st = v.style(ui.Style {
+        bg: .Some(t.background.with_alpha(alpha))
+        ..ui.Style.plain()
+    })
+    let bar_h = rem * 2.5
+
+    v.stack("root", ui.Box { style: root_st, w: .Fill, h: .Fill, ..ui.Box.fill() }) { mut v =>
+        v.key(ui.KeyIn.Char { ch: 'q' }, ui.Mods { cmd: true }, .RequestQuit)
+
+        v.col("shell", ui.Box.fill()) { mut v =>
+            // Top bar with panel tabs + quick actions
+            v.row("topbar", ui.Box {
+                w: .Fill
+                h: .Fixed { pt: bar_h }
+                align: .Center
+                justify: .SpaceBetween
+                pad: ui.Insets.xy(rem * 0.75, 0.0)
+                ..ui.Box.hug()
+            }) { mut v =>
+                v.row("tabs", ui.Box { w: .Hug, h: .Fill, gap: rem * 0.25, ..ui.Box.hug() }) { mut v =>
+                    bloodarchy.panel_tab(mut v, "tab-controls", "CONTROLS", bloodarchy.TabOptions { selected: app.active_tab == 0u64, ..bloodarchy.TabOptions {} }, ctx, .SelectTab { idx: 0u64 })
+                    bloodarchy.panel_tab(mut v, "tab-palette", "PALETTE", bloodarchy.TabOptions { count: 8u64, selected: app.active_tab == 1u64, ..bloodarchy.TabOptions {} }, ctx, .SelectTab { idx: 1u64 })
+                }
+                v.row("bar-right", ui.Box { w: .Hug, h: .Hug, gap: rem * 0.375, align: .Center, ..ui.Box.hug() }) { mut v =>
+                    bloodarchy.badge(mut v, "theme-badge", t.name, .Accent, ctx)
+                    bloodarchy.button(
+                        mut v,
+                        "open-pop",
+                        "Actions",
+                        bloodarchy.ButtonOptions {
+                            variant: .Outline
+                            trailing_icon: .Some(.ChevronDown)
+                            ..bloodarchy.ButtonOptions {}
+                        },
+                        ctx,
+                        .Some(.TogglePopover),
+                    )
+                }
+            }
+            bloodarchy.hdivider(mut v, "top-div", ctx)
+
+            // Scrollable showcase body
+            v.scroll("body", ui.Box {
+                w: .Fill
+                h: .Fill
+                gap: rem * 1.25
+                pad: ui.Insets.all(rem * 1.25)
+                ..ui.Box.fill()
+            }) { mut v =>
+                if app.active_tab == 0u64 {
+                    draw_controls_tab(app, mut v, ctx)
+                } else {
+                    draw_palette_tab(mut v, ctx)
+                }
+            }
+
+            bloodarchy.hdivider(mut v, "foot-div", ctx)
+            v.row("footer", ui.Box {
+                w: .Fill
+                h: .Fixed { pt: rem * 2.1 }
+                align: .Center
+                justify: .SpaceBetween
+                pad: ui.Insets.xy(rem * 0.75, 0.0)
+                ..ui.Box.hug()
+            }) { mut v =>
+                v.text("status", app.status_line, ctx.secondary_style(mut v))
+                v.text("clicks", "Clicks: ${app.action_count}", ctx.secondary_style(mut v))
+            }
+        }
+
+        if app.dialog_open {
+            bloodarchy.modal_dialog(
+                mut v,
+                "confirm-dialog",
+                bloodarchy.DialogOptions { alert: true, width: rem * 24.0 },
+                ctx,
+                .CancelDialog,
+                .Some(.ConfirmDialog),
+            ) { mut v =>
+                v.text("dlg-title", "Delete item forever?", ctx.bold_style(mut v))
+                v.text_box(
+                    "dlg-desc",
+                    "This demonstrates an Omarchy alert dialog: Enter confirms, Escape cancels.",
+                    .Fill,
+                    .Hug,
+                    ctx.secondary_style(mut v),
+                )
+                v.row("dlg-actions", ui.Box { w: .Fill, h: .Hug, gap: rem * 0.5, justify: .End, ..ui.Box.hug() }) { mut v =>
+                    bloodarchy.dialog_button(mut v, "cancel", "Cancel", .Secondary, ctx, .CancelDialog)
+                    bloodarchy.dialog_button(mut v, "confirm", "Delete", .Danger, ctx, .ConfirmDialog)
+                }
+            }
+        }
+
+        if app.popover_open {
+            bloodarchy.popover(
+                mut v,
+                "actions-popover",
+                bloodarchy.PopoverOptions {
+                    align: .End
+                    justify: .Start
+                    inset: ui.Insets { left: 0.0, top: bar_h + rem * 0.25, right: rem * 0.75, bottom: 0.0 }
+                },
+                .ClosePopover,
+            ) { mut v =>
+                bloodarchy.menu_panel(
+                    mut v,
+                    "actions-menu",
+                    [
+                        bloodarchy.MenuItem { label: "Copy as Markdown", checked: app.copy_idx == 0u64 }
+                        bloodarchy.MenuItem { label: "Copy as plain text", checked: app.copy_idx == 1u64 }
+                        bloodarchy.MenuItem { label: "Move to Trash", danger: true }
+                    ],
+                    app.copy_idx,
+                    rem * 14.0,
+                    ctx,
+                    { idx => .PickPopover { idx } },
+                )
+            }
+        }
+    }
+}
+
+priv fn draw_controls_tab(app: App, mut v: ui.View<Msg>, ctx: bloodarchy.Context) {
+    let rem = ctx.rem
+
+    bloodarchy.section(
+        mut v,
+        "sec-layout",
+        "SEGMENTED & ZOOM",
+        "Always follows live Omarchy colors, Hyprland corner rounding, fontconfig, and shell.toml text scale.",
+        ctx,
+    ) { mut v =>
+        v.row("theme-controls", ui.Box { w: .Fill, h: .Hug, gap: rem * 1.0, align: .Center, ..ui.Box.hug() }) { mut v =>
+            bloodarchy.segmented(mut v, "view-seg", ["Compact", "Default", "Relaxed"], app.view_mode, ctx, { idx =>
+                .SelectViewMode { idx }
+            })
+            v.row("zoom-row", ui.Box { w: .Hug, h: .Hug, gap: rem * 0.375, ..ui.Box.hug() }) { mut v =>
+                bloodarchy.button(
+                    mut v, "zoom-out", "−",
+                    bloodarchy.ButtonOptions { variant: .Outline, disabled: app.zoom.value <= bloodarchy.TEXT_PERCENT_MIN, ..bloodarchy.ButtonOptions {} },
+                    ctx, .Some(.SetZoom { zoom: app.zoom.smaller() }),
+                )
+                bloodarchy.button(
+                    mut v, "zoom-reset", "${app.zoom.value} %",
+                    bloodarchy.ButtonOptions { variant: .Outline, ..bloodarchy.ButtonOptions {} },
+                    ctx, .Some(.SetZoom { zoom: bloodarchy.TextPercent.default_val() }),
+                )
+                bloodarchy.button(
+                    mut v, "zoom-in", "+",
+                    bloodarchy.ButtonOptions { variant: .Outline, disabled: app.zoom.value >= bloodarchy.TEXT_PERCENT_MAX, ..bloodarchy.ButtonOptions {} },
+                    ctx, .Some(.SetZoom { zoom: app.zoom.larger() }),
+                )
+            }
+        }
+    }
+
+    bloodarchy.section(mut v, "sec-buttons", "BUTTONS", "", ctx) { mut v =>
+        v.row("btn-row", ui.Box { w: .Fill, h: .Hug, gap: rem * 0.5, align: .Center, ..ui.Box.hug() }) { mut v =>
+            bloodarchy.button(mut v, "b-prim", "Primary", bloodarchy.ButtonOptions { variant: .Primary, icon: .Some(.Plus), ..bloodarchy.ButtonOptions {} }, ctx, .Some(.PrimaryAction))
+            bloodarchy.button(mut v, "b-out", "Outline", bloodarchy.ButtonOptions { variant: .Outline, icon: .Some(.Copy), ..bloodarchy.ButtonOptions {} }, ctx, .Some(.PrimaryAction))
+            bloodarchy.button(mut v, "b-sec", "Secondary", bloodarchy.ButtonOptions { variant: .Secondary, icon: .Some(.Settings), ..bloodarchy.ButtonOptions {} }, ctx, .Some(.PrimaryAction))
+            bloodarchy.button(mut v, "b-dng", "Delete…", bloodarchy.ButtonOptions { variant: .Danger, icon: .Some(.Trash), ..bloodarchy.ButtonOptions {} }, ctx, .Some(.OpenDialog))
+            bloodarchy.button(mut v, "b-dis", "Disabled", bloodarchy.ButtonOptions { variant: .Outline, disabled: true, ..bloodarchy.ButtonOptions {} }, ctx, .None)
+        }
+    }
+
+    bloodarchy.section(mut v, "sec-inputs", "INPUT & SELECT", "", ctx) { mut v =>
+        v.row("input-row", ui.Box { w: .Fill, h: .Hug, gap: rem * 0.75, align: .Start, ..ui.Box.hug() }) { mut v =>
+            bloodarchy.input_field(
+                mut v,
+                "search",
+                "Filter items…",
+                app.search,
+                bloodarchy.InputOptions {
+                    w: .Fixed { pt: rem * 18.0 }
+                    leading_icon: .Some(.Search)
+                    ..bloodarchy.InputOptions {}
+                },
+                ctx,
+                { move ch => .SearchChange { change: move ch } },
+            )
+            bloodarchy.select(
+                mut v,
+                "idle-select",
+                "Select interval",
+                ["Never", "After 5 minutes", "After 15 minutes", "After 1 hour"],
+                app.dropdown_selected,
+                app.dropdown_open,
+                app.dropdown_selected ?? 0u64,
+                bloodarchy.SelectOptions { w: .Fixed { pt: rem * 15.0 } },
+                ctx,
+                .ToggleDropdown,
+                { idx => .PickDropdown { idx } },
+            )
+        }
+    }
+
+    bloodarchy.section(mut v, "sec-feedback", "BADGES & ALERTS", "", ctx) { mut v =>
+        v.row("badges", ui.Box { w: .Fill, h: .Hug, gap: rem * 0.5, align: .Center, ..ui.Box.hug() }) { mut v =>
+            bloodarchy.badge(mut v, "bg-n", "NEUTRAL", .Neutral, ctx)
+            bloodarchy.badge(mut v, "bg-a", "OMARCHY", .Accent, ctx)
+            bloodarchy.badge(mut v, "bg-s", "SYNCED", .Success, ctx)
+            bloodarchy.badge(mut v, "bg-w", "DIRTY", .Warning, ctx)
+            bloodarchy.badge(mut v, "bg-d", "FAILED", .Danger, ctx)
+        }
+        bloodarchy.alert(mut v, "al-ok", "Connected to live Omarchy theme & Hyprland rounding.", .Success, ctx)
+        bloodarchy.alert(mut v, "al-warn", "External file modified — keeping local edits safe.", .Warning, ctx)
+    }
+}
+
+priv fn draw_palette_tab(mut v: ui.View<Msg>, ctx: bloodarchy.Context) {
+    let t = ctx.theme
+    let rem = ctx.rem
+    let swatches: [(str, ui.Color); 8] = [
+        ("background", t.background)
+        ("surface", t.surface)
+        ("foreground", t.foreground)
+        ("secondary", t.secondary)
+        ("accent", t.accent)
+        ("success", t.success)
+        ("warning", t.warning)
+        ("danger", t.danger)
+    ]
+    bloodarchy.section(mut v, "sec-swatches", "ACTIVE PALETTE", "Live tokens from Theme and Theme.to_theme_table().", ctx) { mut v =>
+        for i in 0u64..swatches.len() {
+            let (name, col) = swatches[i]
+            let sw_st = v.style(ui.Style {
+                bg: .Some(col)
+                border_w: 1.0
+                border: .Some(t.control_border())
+                radius: ctx.corners.sm
+                ..ui.Style.plain()
+            })
+            v.row_at("swatch", i, ui.Box { w: .Fill, h: .Hug, gap: rem * 0.75, align: .Center, ..ui.Box.hug() }) { mut v =>
+                v.rect("chip", ui.Box { style: sw_st, w: .Fixed { pt: rem * 2.0 }, h: .Fixed { pt: rem * 1.1 }, ..ui.Box.hug() })
+                v.text("name", name, ctx.bold_style(mut v))
+                v.text("hex", bloodarchy.color_to_hex(col), ctx.secondary_style(mut v))
+            }
+        }
+    }
+}
+
+priv fn on_msg(mut app: App, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+    match move msg {
+        .SelectTab { idx } => { app.active_tab = idx }
+        .SelectViewMode { idx } => {
+            app.view_mode = idx
+            app.status_line = "Selected segment #${idx + 1u64}."
+        }
+        .SetZoom { zoom } => {
+            app.zoom = zoom
+            app.icons_ready = false
+        }
+        .SearchChange { change } => {
+            let _ = app.search.apply_change(change)
+        }
+        .ToggleDropdown => { app.dropdown_open = !app.dropdown_open }
+        .PickDropdown { idx } => {
+            app.dropdown_selected = .Some(idx)
+            app.dropdown_open = false
+        }
+        .OpenDialog => { app.dialog_open = true }
+        .CancelDialog => {
+            app.dialog_open = false
+            app.status_line = "Dialog cancelled."
+        }
+        .ConfirmDialog => {
+            app.dialog_open = false
+            app.action_count += 1u64
+            app.status_line = "Dialog confirmed."
+        }
+        .TogglePopover => { app.popover_open = !app.popover_open }
+        .ClosePopover => { app.popover_open = false }
+        .PickPopover { idx } => {
+            app.popover_open = false
+            if idx < 2u64 {
+                app.copy_idx = idx
+            }
+            app.action_count += 1u64
+        }
+        .PrimaryAction => { app.action_count += 1u64 }
+        .WindowChanged { info } => {
+            if info.scale != app.win_info.scale {
+                app.icons_ready = false
+            }
+            app.win_info = info
+        }
+        .RequestQuit => { app.should_quit = true }
+    }
+}
+
+priv fn run_desktop() -> u8 needs {
+    std.sys.Env,
+    std.sys.Fs,
+    std.sys.Process,
+    std.sys.Unix,
+    std.os.Libc,
+    ui.WindowHost,
+} {
+    let omarchy = bloodarchy.DesktopState.open()
+    let hypr = bloodarchy.HyprlandWatcher.empty()
+    let app = App { omarchy: move omarchy }
+    let last_poll_ns = 0u64
+
+    let r = ui.app.Runner.open<WinId, Msg>()
+    r.set_quit_policy(.Ask)
+    r.set_idle_wait_ms(250u64)
+
+    loop {
+        if !r.next(mut app, declare_shell, draw_window, on_msg) {
+            break
+        }
+        let dirty = false
+        if app.omarchy.load_fonts_once() {
+            r.set_fonts(app.omarchy.desktop.fonts.to_font_set())
+            dirty = true
+        }
+        hypr.arm_once(app.omarchy.hypr_dir)
+
+        if !app.icons_ready {
+            let px = bloodarchy.icon_px_for(bloodarchy.rem_px(app.omarchy.desktop.text_scale, app.zoom), app.win_info.scale)
+            if bloodarchy.sync_runner_icons(mut r, .Main, mut app.icons, app.omarchy.theme, px) {
+                app.icons_ready = true
+                dirty = true
+            }
+        }
+
+        let now = r.now_ns()
+        if now == 0u64 || now >= last_poll_ns + 250_000_000u64 {
+            last_poll_ns = now
+            let ch = app.omarchy.poll(hypr)
+            if ch.fonts_changed {
+                r.set_fonts(app.omarchy.desktop.fonts.to_font_set())
+            }
+            if ch.theme_changed || ch.scale_changed {
+                app.icons_ready = false
+            }
+            if ch.any() {
+                dirty = true
+            }
+        }
+
+        if app.should_quit {
+            r.request_quit()
+            break
+        }
+        if dirty {
+            r.invalidate_all()
+        }
+    }
+
+    bloodarchy.HyprlandWatcher.close(move hypr)
+    r.close()
+    0u8
+}
+
+priv fn run_headless(out_path: str) -> u8 needs {
+    std.sys.Env,
+    std.sys.Fs,
+    std.sys.Process,
+    std.sys.Unix,
+    std.os.Libc,
+    ui.WindowHost,
+} {
+    let omarchy = bloodarchy.DesktopState.open()
+    let _ = omarchy.load_fonts_once()
+
+    let app = App {
+        omarchy: move omarchy
+        dropdown_open: true
+    }
+
+    let r = ui.app.Runner.open_headless<WinId, Msg>(.Scale1x)
+    r.set_quit_policy(.Explicit)
+    if !app.omarchy.desktop.fonts.is_empty() {
+        r.set_fonts(app.omarchy.desktop.fonts.to_font_set())
+    }
+
+    let _ = r.next(mut app, declare_shell, draw_window, on_msg)
+    let px = bloodarchy.icon_px_for(bloodarchy.rem_px(app.omarchy.desktop.text_scale, app.zoom), 1.0)
+    let _ = bloodarchy.sync_runner_icons(mut r, .Main, mut app.icons, app.omarchy.theme, px)
+    app.icons_ready = true
+    r.invalidate_all()
+    let _ = r.next(mut app, declare_shell, draw_window, on_msg)
+    r.invalidate_all()
+    let _ = r.next(mut app, declare_shell, draw_window, on_msg)
+
+    let saved = false
+    let _ = r.with_window(.Main) { mut win =>
+        saved = win.screenshot(out_path)
+    }
+
+    r.close()
+    if saved { 0u8 } else { 1u8 }
+}

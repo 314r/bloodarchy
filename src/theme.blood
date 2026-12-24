@@ -1,0 +1,556 @@
+namespace bloodarchy
+
+@derive(Copy, Eq, Show)
+pub enum Appearance {
+    Light
+    Dark
+}
+
+/// Corner radii following Hyprland's `decoration:rounding`.
+/// Controls and surfaces use `md`; small marks use `sm` (capped at 4 pt); pills use `full`.
+@derive(Copy, Eq, Show)
+pub struct Corners {
+    pub none: f32 = 0.0
+    pub sm: f32 = 0.0
+    pub md: f32 = 0.0
+    pub full: f32 = 9999.0
+}
+
+pub fn Corners.sharp() -> Corners {
+    Corners { none: 0.0, sm: 0.0, md: 0.0, full: 9999.0 }
+}
+
+pub fn Corners.from_rounding(rounding: f32) -> Corners {
+    if !std.f32.is_finite(rounding) || rounding <= 0.0 {
+        return Corners.sharp()
+    }
+    let half = rounding / 2.0
+    let sm = if half > 4.0 { 4.0 } else { half }
+    Corners { none: 0.0, sm, md: rounding, full: 9999.0 }
+}
+
+/// Complete Omarchy color palette, loaded from `colors.toml` (falling back to Omarchy's default Tokyo Night).
+@derive(Eq)
+pub struct Theme {
+    pub name: str
+    pub appearance: Appearance
+    pub background: ui.Color
+    pub surface: ui.Color
+    pub inset: ui.Color
+    pub foreground: ui.Color
+    pub secondary: ui.Color
+    pub bright: ui.Color
+    pub accent: ui.Color
+    pub on_accent: ui.Color
+    pub selection: ui.Color
+    pub border: ui.Color
+    pub danger: ui.Color
+    pub warning: ui.Color
+    pub success: ui.Color
+}
+
+/// Omarchy's default palette (Tokyo Night), used when no Omarchy theme is present or valid.
+pub fn Theme.omarchy_default() -> Theme {
+    Theme {
+        name: "Tokyo Night"
+        appearance: .Dark
+        background: ui.Color.from_rgb(0x1a1b26u32, 1.0)
+        surface: ui.Color.from_rgb(0x24283bu32, 1.0)
+        inset: ui.Color.from_rgb(0x13141cu32, 1.0)
+        foreground: ui.Color.from_rgb(0xa9b1d6u32, 1.0)
+        secondary: ui.Color.from_rgb(0xa9b1d6u32, 1.0)
+        bright: ui.Color.from_rgb(0xc0caf5u32, 1.0)
+        accent: ui.Color.from_rgb(0x7aa2f7u32, 1.0)
+        on_accent: ui.Color.from_rgb(0x13141cu32, 1.0)
+        selection: ui.Color.from_rgb(0x292e42u32, 1.0)
+        border: ui.Color.from_rgb(0x414868u32, 1.0)
+        danger: ui.Color.from_rgb(0xf7768eu32, 1.0)
+        warning: ui.Color.from_rgb(0xe0af68u32, 1.0)
+        success: ui.Color.from_rgb(0x9ece6au32, 1.0)
+    }
+}
+
+pub fn Theme.ui_token_theme(t: Theme) -> ui.tokens.Theme {
+    match t.appearance {
+        .Light => .Light
+        .Dark => .Dark
+    }
+}
+
+/// Blends `bg` toward `fg` by `t` in sRGB space (matching Omarchy's surface ramp).
+pub fn blend_srgb(bg: ui.Color, fg: ui.Color, t: f32) -> ui.Color {
+    let br = ui.linear_to_srgb_u8(bg.r).to_f32()
+    let bg_ = ui.linear_to_srgb_u8(bg.g).to_f32()
+    let bb = ui.linear_to_srgb_u8(bg.b).to_f32()
+    let fr = ui.linear_to_srgb_u8(fg.r).to_f32()
+    let fg_ = ui.linear_to_srgb_u8(fg.g).to_f32()
+    let fb = ui.linear_to_srgb_u8(fg.b).to_f32()
+    let inv = 1.0 - t
+    let r = (br * inv + fr * t + 0.5).to_u8()
+    let g = (bg_ * inv + fg_ * t + 0.5).to_u8()
+    let b = (bb * inv + fb * t + 0.5).to_u8()
+    ui.Color.srgb(r, g, b, 1.0)
+}
+
+pub fn Theme.normal_fill(t: Theme) -> ui.Color { blend_srgb(t.background, t.foreground, 0.04) }
+pub fn Theme.hover_fill(t: Theme) -> ui.Color { blend_srgb(t.background, t.foreground, 0.08) }
+pub fn Theme.selected_fill(t: Theme) -> ui.Color { blend_srgb(t.background, t.foreground, 0.16) }
+pub fn Theme.pressed_fill(t: Theme) -> ui.Color { blend_srgb(t.background, t.foreground, 0.22) }
+pub fn Theme.control_border(t: Theme) -> ui.Color { blend_srgb(t.background, t.foreground, 0.35) }
+pub fn Theme.focus_border(t: Theme) -> ui.Color { blend_srgb(t.background, t.foreground, 0.50) }
+pub fn Theme.divider(t: Theme) -> ui.Color { blend_srgb(t.background, t.foreground, 0.12) }
+pub fn Theme.editor_selection(t: Theme) -> ui.Color { blend_srgb(t.background, t.foreground, 0.28) }
+pub fn Theme.placeholder(t: Theme) -> ui.Color { blend_srgb(t.background, t.foreground, 0.55) }
+
+/// Relative WCAG 2.1 luminance of a linear sRGB `ui.Color`.
+pub fn color_luminance(c: ui.Color) -> f32 {
+    0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+}
+
+pub fn color_contrast(a: ui.Color, b: ui.Color) -> f32 {
+    let la = color_luminance(a)
+    let lb = color_luminance(b)
+    let hi = if la > lb { la } else { lb }
+    let lo = if la < lb { la } else { lb }
+    (hi + 0.05) / (lo + 0.05)
+}
+
+pub fn readable_on(bg: ui.Color) -> ui.Color {
+    let black = ui.Color.from_rgb(0x000000u32, 1.0)
+    let white = ui.Color.from_rgb(0xffffffu32, 1.0)
+    if color_contrast(bg, black) > color_contrast(bg, white) {
+        black
+    } else {
+        white
+    }
+}
+
+priv fn lin_to_srgb_u8(v: f32) -> u8 {
+    let clamped = if v <= 0.0 { 0.0 } else if v >= 1.0 { 1.0 } else { v }
+    let s = if clamped <= 0.0031308 {
+        clamped * 12.92
+    } else {
+        1.055 * std.f32.pow(clamped, 1.0 / 2.4) - 0.055
+    }
+    let scaled = s * 255.0 + 0.5
+    if scaled <= 0.0 { 0u8 } else if scaled >= 255.0 { 255u8 } else { scaled.to_u8() }
+}
+
+priv fn hex_digit(n: u8) -> u8 {
+    let d = if n < 10u8 { 48u8 + n } else { 87u8 + n }
+    d & 127u8
+}
+
+/// Packs a linear `ui.Color` back into a `0x00RRGGBB` sRGB integer.
+pub fn color_to_srgb_rgb(c: ui.Color) -> u32 {
+    let r = lin_to_srgb_u8(c.r).to_u32()
+    let g = lin_to_srgb_u8(c.g).to_u32()
+    let b = lin_to_srgb_u8(c.b).to_u32()
+    (r << 16u32) | (g << 8u32) | b
+}
+
+/// Converts a `ui.Color` back into a `#rrggbb` sRGB hex string (used for tinting SVGs).
+pub fn color_to_hex(c: ui.Color) -> str {
+    let r = lin_to_srgb_u8(c.r)
+    let g = lin_to_srgb_u8(c.g)
+    let b = lin_to_srgb_u8(c.b)
+    let out = std.text.with_capacity(7u64)
+    out.push("#")
+    out.push_byte(hex_digit((r >> 4u8) & 15u8) & 127u8)
+    out.push_byte(hex_digit(r & 15u8) & 127u8)
+    out.push_byte(hex_digit((g >> 4u8) & 15u8) & 127u8)
+    out.push_byte(hex_digit(g & 15u8) & 127u8)
+    out.push_byte(hex_digit((b >> 4u8) & 15u8) & 127u8)
+    out.push_byte(hex_digit(b & 15u8) & 127u8)
+    out
+}
+
+/// Builds a `ui.tokens.ThemeDraft` populated with this Omarchy palette and corner radii,
+/// ready to install into a `ui.tokens.ThemeBank` or bake into a `ui.tokens.ThemeTable`.
+pub fn Theme.to_theme_draft(t: Theme, corners: Corners, mono_face: ui.tokens.FaceId) -> ui.tokens.ThemeDraft {
+    let scheme = match t.appearance {
+        .Dark => ui.tokens.SCHEME_DARK
+        .Light => ui.tokens.SCHEME_LIGHT
+    }
+    let key = ui.tokens.ThemeKey.pack(ui.tokens.ThemeAxes {
+        brand: 1u8
+        scheme
+        platform: ui.tokens.PLATFORM_LINUX
+        ..ui.tokens.ThemeAxes {}
+    }) ?? ui.tokens.ThemeKey.from_theme(t.ui_token_theme())
+
+    let draft = ui.tokens.ThemeDraft.new(key)
+    let _ = draft.set_color_rgb(ui.tokens.TOK_SURFACE_SUNKEN, color_to_srgb_rgb(t.inset))
+    let _ = draft.set_color_rgb(ui.tokens.TOK_SURFACE_BASE, color_to_srgb_rgb(t.background))
+    let _ = draft.set_color_rgb(ui.tokens.TOK_SURFACE_RAISED, color_to_srgb_rgb(t.surface))
+    let _ = draft.set_color_rgb(ui.tokens.TOK_SURFACE_OVERLAY, color_to_srgb_rgb(t.surface))
+    let _ = draft.set_color_rgb(ui.tokens.TOK_SURFACE_SELECTED, color_to_srgb_rgb(t.selected_fill()))
+
+    let _ = draft.set_color_rgb(ui.tokens.TOK_INK_TEXT, color_to_srgb_rgb(t.foreground))
+    let _ = draft.set_color_rgb(ui.tokens.TOK_INK_QUIET, color_to_srgb_rgb(t.secondary))
+    let _ = draft.set_color_rgb(ui.tokens.TOK_INK_FAINT, color_to_srgb_rgb(t.placeholder()))
+    let _ = draft.set_color_rgb(ui.tokens.TOK_INK_ACCENT, color_to_srgb_rgb(t.accent))
+    let _ = draft.set_color_rgb(ui.tokens.TOK_INK_LINK, color_to_srgb_rgb(t.accent))
+    let _ = draft.set_color_rgb(ui.tokens.TOK_INK_OK, color_to_srgb_rgb(t.success))
+    let _ = draft.set_color_rgb(ui.tokens.TOK_INK_WARN, color_to_srgb_rgb(t.warning))
+    let _ = draft.set_color_rgb(ui.tokens.TOK_INK_DANGER, color_to_srgb_rgb(t.danger))
+
+    let _ = draft.set_color_rgb(ui.tokens.TOK_BORDER, color_to_srgb_rgb(t.control_border()))
+    let _ = draft.set_color_rgb(ui.tokens.TOK_FOCUS, color_to_srgb_rgb(t.focus_border()))
+    let _ = draft.set_color_rgb(ui.tokens.TOK_HOVER, color_to_srgb_rgb(t.hover_fill()))
+
+    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_SPACE_XS, 4.0)
+    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_SPACE_SM, 6.0)
+    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_SPACE_MD, 10.0)
+    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_SPACE_LG, 16.0)
+    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_SPACE_XL, 20.0)
+    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_SPACE_2XL, 24.0)
+    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_RADIUS_NONE, corners.none)
+    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_RADIUS_SM, corners.sm)
+    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_RADIUS_MD, corners.md)
+    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_RADIUS_LG, corners.md)
+    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_RADIUS_XL, corners.md)
+    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_BORDER_HAIRLINE, 1.0)
+    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_BORDER_FOCUS, 1.0)
+
+    let _ = draft.set_face(.Ui, mono_face)
+    let _ = draft.set_face(.Display, mono_face)
+    let _ = draft.set_face(.Mono, mono_face)
+    let _ = draft.set_face(.Numeric, mono_face)
+    let _ = draft.set_face(.Serif, mono_face)
+    move draft
+}
+
+/// Validates and bakes this Omarchy palette and corner radii into an immutable
+/// `ui.tokens.ThemeTable` for zero-allocation `ui.ThemeScope` / `ui.ThemeBank` resolution.
+pub fn Theme.to_theme_table(t: Theme, corners: Corners, mono_face: ui.tokens.FaceId) -> ui.tokens.ThemeTable fails { ui.tokens.ThemeError } {
+    let draft = t.to_theme_draft(corners, mono_face)
+    draft.bake([], [])?
+}
+
+pub fn Theme.system() -> Theme needs { std.sys.Env, std.sys.Fs } {
+    Theme.system_from_home(home_dir())
+}
+
+pub fn Theme.system_from_home(home: str) -> Theme needs { std.sys.Fs } {
+    if home.is_empty() {
+        return Theme.omarchy_default()
+    }
+    let current = path_join(home, ".local/state/omarchy/current")
+    let has_current = try {
+        let _ = std.sys.Fs.stat_os(std.path.OsPath.from_str(current))?
+        true
+    } catch {
+        std.sys.IoError { kind, .. } => !(kind is .NotFound)
+    }
+    let chosen = if has_current {
+        current
+    } else {
+        path_join(home, ".config/omarchy/current")
+    }
+    match Theme.from_current_dir(chosen) {
+        .Ok(t) => move t
+        .Err(_) => Theme.omarchy_default()
+    }
+}
+
+pub fn Theme.from_current_dir(current_dir: str) -> Result<Theme, str> needs { std.sys.Fs } {
+    let theme_dir = path_join(current_dir, "theme")
+    let file = path_join(theme_dir, "colors.toml")
+    let contents = try {
+        std.sys.Fs.read_text(file)?
+    } catch {
+        std.sys.IoError { kind, .. } => return .Err("$file: ${io_kind_label(kind)}")
+        std.Malformed { .. } => return .Err("$file: invalid UTF-8")
+    }
+    let raw_name = try {
+        std.sys.Fs.read_text(path_join(current_dir, "theme.name"))?
+    } catch {
+        std.sys.IoError { .. } => "Omarchy"
+        std.Malformed { .. } => "Omarchy"
+    }
+    let trimmed_name = raw_name.trim()
+    let name = if trimmed_name.is_empty() { "Omarchy" } else { trimmed_name }
+    let light_file = std.sys.Fs.exists(path_join(theme_dir, "light.mode")) ?? false
+    Theme.from_colors_toml(name, contents, light_file)
+}
+
+/// Parses Omarchy `colors.toml` palettes (quoted/bare `#rrggbb`, trailing comments,
+/// ANSI `color0..15` aliases, and `mode`/`theme_type`/`light.mode`).
+pub fn Theme.from_colors_toml(name: str, contents: str, light_mode_file: bool) -> Result<Theme, str> {
+    let colors: Map<str, ui.Color> = Map.new()
+    let mode_val: Option<str> = .None
+    let theme_type_val: Option<str> = .None
+
+    let lines = contents.lines()
+    for idx in 0u64..lines.len() {
+        let line = lines[idx].trim()
+        if line.is_empty() || line.starts_with("#") || line.starts_with("[") {
+            continue
+        }
+        let eq = line.find("=") catch {
+            NotFound { .. } => return .Err("line ${idx + 1u64}: expected key = value")
+        }
+        let key = line[0u64..eq].clone().trim()
+        if key.is_empty() || !is_valid_color_key(key) {
+            return .Err("line ${idx + 1u64}: invalid key \"$key\"")
+        }
+        let raw_val = line[eq + 1u64..line.len()].clone().trim()
+        let .Some(value) = parse_entry_value(raw_val) else {
+            return .Err("line ${idx + 1u64}: invalid value for $key")
+        }
+        if key == "mode" || key == "theme_type" {
+            if value != "light" && value != "dark" {
+                return .Err("$key must be dark or light")
+            }
+            if key == "mode" {
+                mode_val = .Some(value)
+            } else {
+                theme_type_val = .Some(value)
+            }
+        } else if parse_hex_color(value) is .Some(hex) {
+            colors.insert(key, hex)
+        } else {
+            return .Err("$key must use #RRGGBB")
+        }
+    }
+
+    let .Some(background) = pick_color(colors, ["background", "bg", "color0"]) else {
+        return .Err("missing background")
+    }
+    let .Some(foreground) = pick_color(colors, ["foreground", "fg", "color7"]) else {
+        return .Err("missing foreground")
+    }
+    let .Some(accent) = pick_color(colors, ["accent"]) else {
+        return .Err("missing accent")
+    }
+    let .Some(danger) = pick_color(colors, ["red", "color1"]) else {
+        return .Err("missing red")
+    }
+    let .Some(warning) = pick_color(colors, ["yellow", "color3"]) else {
+        return .Err("missing yellow")
+    }
+    let .Some(success) = pick_color(colors, ["green", "color2"]) else {
+        return .Err("missing green")
+    }
+
+    let explicit_mode: Option<str> = match move mode_val {
+        .Some(v) => Option.Some(v)
+        .None => move theme_type_val
+    }
+    let appearance = match explicit_mode {
+        .Some(m) if m == "light" => Appearance.Light
+        .Some(_) => Appearance.Dark
+        .None => {
+            if light_mode_file || color_luminance(background) > color_luminance(foreground) {
+                Appearance.Light
+            } else {
+                Appearance.Dark
+            }
+        }
+    }
+
+    let surface = pick_color(colors, ["lighter_background"])
+        ?? ui.Color.mix_srgb(background, foreground, 0.05)
+    let inset = pick_color(colors, ["dark_background"])
+        ?? ui.Color.mix_srgb(background, foreground, 0.08)
+    let bright = pick_color(colors, ["bright_foreground", "selection_foreground", "cursor"])
+        ?? foreground
+    let secondary = ui.Color.mix_srgb(background, foreground, 0.75)
+    let selection = pick_color(colors, ["selection", "selection_background"])
+        ?? ui.Color.mix_srgb(background, accent, 0.2)
+    let border = pick_color(colors, ["muted", "color8", "dark_foreground"])
+        ?? ui.Color.mix_srgb(background, foreground, 0.25)
+    let on_accent = readable_on(accent)
+
+    .Ok(Theme {
+        name: name.clone()
+        appearance
+        background
+        surface
+        inset
+        foreground
+        secondary
+        bright
+        accent
+        on_accent
+        selection
+        border
+        danger
+        warning
+        success
+    })
+}
+
+priv fn pick_color(colors: Map<str, ui.Color>, keys: [str]) -> Option<ui.Color> {
+    for k in keys {
+        if colors.get_cloned(k) is .Some(c) {
+            return .Some(c)
+        }
+    }
+    .None
+}
+
+priv fn is_valid_color_key(key: str) -> bool {
+    for i in 0u64..key.len() {
+        let b = key.byte(i)
+        let ok = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+            || (b >= '0' && b <= '9') || b == '_' || b == '-'
+        if !ok { return false }
+    }
+    true
+}
+
+priv fn parse_entry_value(raw: str) -> Option<str> {
+    if raw.is_empty() { return .None }
+    let first = raw.byte(0u64)
+    if first == '"' || first == '\'' {
+        let i: u64 = 1u64
+        while i < raw.len() && raw.byte(i) != first { i += 1u64 }
+        if i >= raw.len() { return .None }
+        let trailing = raw[i + 1u64..raw.len()].clone().trim()
+        if !trailing.is_empty() && !trailing.starts_with("#") {
+            return .None
+        }
+        return .Some(raw[1u64..i].clone())
+    }
+    let ws: u64 = 0u64
+    while ws < raw.len() && raw.byte(ws) != ' ' && raw.byte(ws) != '\t' {
+        ws += 1u64
+    }
+    if ws < raw.len() {
+        let trailing = raw[ws..raw.len()].clone().trim()
+        if !trailing.is_empty() && !trailing.starts_with("#") {
+            return .None
+        }
+    }
+    if ws == 0u64 { .None } else { .Some(raw[0u64..ws].clone()) }
+}
+
+priv fn parse_hex_digit(b: u8) -> Option<u32> {
+    if b >= '0' && b <= '9' { .Some((b - '0').to_u32()) }
+    else if b >= 'a' && b <= 'f' { .Some((b - 'a' + 10u8).to_u32()) }
+    else if b >= 'A' && b <= 'F' { .Some((b - 'A' + 10u8).to_u32()) }
+    else { .None }
+}
+
+pub fn parse_hex_color(value: str) -> Option<ui.Color> {
+    if value.len() != 7u64 || value.byte(0u64) != '#' {
+        return .None
+    }
+    let rgb: u32 = 0u32
+    for i in 1u64..7u64 {
+        let .Some(d) = parse_hex_digit(value.byte(i)) else { return .None }
+        rgb = (rgb << 4u32) | d
+    }
+    .Some(ui.Color.from_rgb(rgb, 1.0))
+}
+
+/// Returns Hyprland's IPC socket directory (`$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE`).
+pub fn hyprland_sockets_dir() -> Option<str> needs { std.sys.Env } {
+    let .Some(runtime) = std.sys.Env.var_non_empty("XDG_RUNTIME_DIR") else { return .None }
+    let .Some(instance) = std.sys.Env.var_non_empty("HYPRLAND_INSTANCE_SIGNATURE") else { return .None }
+    .Some(path_join(path_join(runtime, "hypr"), instance))
+}
+
+priv fn close_fs_fd(move fd: std.os.Fd) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.close(move fd)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+priv fn close_os_fd(move fd: std.os.Fd) -> bool needs { std.os.Libc } {
+    try {
+        std.os.close(move fd)?
+        true
+    } catch {
+        std.os.Errno { .. } => false
+    }
+}
+
+/// Queries `decoration:rounding` from Hyprland's `.socket.sock` over a Unix domain socket.
+pub fn hyprland_rounding(sockets_dir: str) -> Option<u32> needs { std.sys.Unix, std.sys.Fs } {
+    let sock_path = path_join(sockets_dir, ".socket.sock")
+    let fd = std.sys.Unix.connect(sock_path) catch { std.sys.IoError { .. } => return .None }
+    let reply = std.bytes.Bytes.new()
+    let read_ok = try {
+        std.sys.Fs.write_all(fd, std.bytes.of_str("j/getoption decoration:rounding"))?
+        loop {
+            let n = std.sys.Fs.read_some(fd, mut reply)?
+            if n == 0u64 { break }
+            if reply.len() > 8192u64 { break }
+        }
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+    let _ = close_fs_fd(move fd)
+    if !read_ok { return .None }
+    let text = reply.to_str() catch { std.Malformed { .. } => return .None }
+    parse_hyprland_rounding_json(text)
+}
+
+/// Reads current Hyprland window corner radii, falling back to sharp corners outside Hyprland.
+pub fn read_hyprland_corners(sockets_dir_opt: Option<str>) -> Corners needs { std.sys.Unix, std.sys.Fs } {
+    if sockets_dir_opt is .Some(dir) {
+        if hyprland_rounding(dir) is .Some(r) {
+            return Corners.from_rounding(r.to_f32())
+        }
+    }
+    Corners.sharp()
+}
+
+/// Connects a non-blocking stream to Hyprland's `.socket2.sock` event bus.
+pub fn connect_hyprland_events(sockets_dir: str) -> Option<std.os.Fd> needs { std.sys.Unix, std.os.Libc } {
+    let path = path_join(sockets_dir, ".socket2.sock")
+    let fd = std.sys.Unix.connect(path) catch {
+        std.sys.IoError { .. } => return .None
+    }
+    let ok = try {
+        std.os.set_nonblocking(fd)?
+        true
+    } catch {
+        std.os.Errno { .. } => false
+    }
+    if !ok {
+        let _ = close_os_fd(move fd)
+        return .None
+    }
+    .Some(move fd)
+}
+
+/// Drains buffered events from Hyprland's `.socket2.sock`, returning `true` if a config reload fired.
+pub fn drain_hyprland_reloaded(fd: std.os.Fd) -> bool needs { std.sys.Fs } {
+    let buf = std.bytes.Bytes.new()
+    loop {
+        let n = std.sys.Fs.read_some(fd, mut buf) catch {
+            std.sys.IoError { .. } => break
+        }
+        if n == 0u64 { break }
+        if buf.len() > 16384u64 { break }
+    }
+    if buf.len() == 0u64 { return false }
+    let text = buf.to_str() catch { std.Malformed { .. } => return false }
+    text.contains("configreloaded>>")
+}
+
+/// Parses `"int": <N>` from Hyprland's `j/getoption decoration:rounding` JSON reply.
+pub fn parse_hyprland_rounding_json(reply: str) -> Option<u32> {
+    let key_idx = reply.find("\"int\"") catch { NotFound { .. } => return .None }
+    let after = reply[key_idx + 5u64..reply.len()].clone()
+    let colon = after.find(":") catch { NotFound { .. } => return .None }
+    let rest = after[colon + 1u64..after.len()].clone().trim()
+    let end: u64 = 0u64
+    while end < rest.len() && rest.byte(end) >= '0' && rest.byte(end) <= '9' {
+        end += 1u64
+    }
+    if end == 0u64 { return .None }
+    let parsed = std.text.parse_u64(rest[0u64..end].clone()) catch {
+        std.Malformed { .. } => return .None
+        std.Overflow { .. } => return .None
+    }
+    if parsed > 4096u64 { .None } else { .Some(parsed.to_u32()) }
+}
