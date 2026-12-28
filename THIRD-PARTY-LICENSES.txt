@@ -8,19 +8,19 @@ The source of every component, MPL-2.0 ones included, is available from the addr
 
 VENDORED COMPONENTS
 
-Blood 0.0.19
+Blood 0.0.26
 Source: https://github.com/anomalyco/blood
-In this repository: package.lock bin/setup
+In this repository: package.lock
 SPDX: MIT
 Selected: MIT
 Texts: b1fe69afe2f6fe0884efc8936dab69bbdf3a319b3828a965ee1304fbd6a60021
 
-Lucide
+Lucide 1.96.0
 Source: https://github.com/lucide-icons/lucide
 In this repository: src/icons.blood
 SPDX: ISC AND MIT
 Selected: ISC AND MIT
-Texts: 8574d3854759994c3b69c6dcf6acc641677581b6bdee4ffd1e64c08b91d315e7
+Texts: b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57
 
 LICENSE AND NOTICE TEXTS
 
@@ -53,9 +53,37 @@ SOFTWARE.
 
 
 ========================================================================
-Text SHA256: 8574d3854759994c3b69c6dcf6acc641677581b6bdee4ffd1e64c08b91d315e7
+Text SHA256: b1fe69afe2f6fe0884efc8936dab69bbdf3a319b3828a965ee1304fbd6a60021
 Covers:
-  Lucide: LICENSES/ISC-lucide.txt
+  Blood 0.0.26: LICENSES/MIT-blood.txt
+
+MIT License
+
+Copyright (c) 2026 Anomaly
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+========================================================================
+Text SHA256: b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57
+Covers:
+  Lucide 1.96.0: LICENSES/ISC-lucide.txt
 
 ISC License
 
@@ -82,33 +110,6 @@ airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circl
 The MIT License (MIT) (for the icons listed above)
 
 Copyright (c) 2013-present Cole Bemis
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
-
-
-========================================================================
-Text SHA256: b1fe69afe2f6fe0884efc8936dab69bbdf3a319b3828a965ee1304fbd6a60021
-Covers:
-  Blood 0.0.19: LICENSES/MIT-blood.txt
-
-MIT License
-
-Copyright (c) 2026 Anomaly
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

@@ -32,7 +32,7 @@ Colors, Hyprland rounding, fonts, Lucide icons, and fifteen core controls in one
 - 🎨 **Follows your Omarchy theme.** Reads `~/.local/state/omarchy/current/theme/colors.toml` (or legacy `~/.config/omarchy/current`), `theme.name`, and `light.mode`, and builds sRGB surfaces and readable foreground colors.
 - 📐 **Matches Hyprland and desktop settings.** Queries `decoration:rounding` over `.socket.sock`, listens for `configreloaded>>` on `.socket2.sock`, and reads `window-opaque.lua`, `window-glassy.lua`, `shell.toml` text scale, and `fc-match` monospace fonts.
 - 🔄 **Hot-reloads in place.** `DesktopState` and `HyprlandWatcher` poll eight file stats and the Hyprland socket so theme, font, scale, and corner edits repaint without restarting your app.
-- 🧱 **Feeds `pkg/ui` tokens.** `Theme.to_theme_draft()` and `Theme.to_theme_table()` turn the active palette and corners into a `ui.tokens.ThemeTable`.
+- 🧱 **Feeds `pkg/ui` themes.** `Theme.to_ui_theme()` and `Theme.ui_token_theme()` turn the active Omarchy palette into a `ui.Theme` and `ui.tokens.Theme`.
 - 🖼️ **Bundles 21 Lucide icons.** `IconAtlas` rasterizes embedded 24×24 stroke SVGs via `pkg/svg` per semantic tone, and `rasterize_svg` handles your own SVGs.
 - 🎛️ **Gives you 15 Omarchy controls.** `Context` drives `button`, `dialog_button`, `panel_tab`, `segmented`, `input_field`, `select`, `menu_panel`, `modal_dialog`, `popover`, `badge`, `alert`, `section`, `hdivider`, `vdivider`, and `icon`, alongside `open_with_system` and `choose_folder_dialog`.
 
@@ -47,7 +47,7 @@ Bloodarchy stays small on purpose. Its perimeter ends where application-specific
 - 🧩 **Not a 50-widget gallery.** It styles the desktop controls `pkg/ui` leaves unstyled and does not replace `ui.kit` or wrap layout primitives. There is no multiline editor, markdown renderer, chart, calendar, or docking layout.
 - 🌗 **No theme switcher or theme catalog.** Your window wears your active Omarchy theme. There is no manual Light/Dark toggle and no extra bundled palettes—only the Omarchy default Tokyo Night fallback.
 - 🖥️ **Linux and Omarchy only.** Desktop hooks expect Hyprland IPC, `fc-match`, `xdg-open`, and `zenity`. There is no macOS or Windows backend.
-- 🧪 **Targets Blood `v0.0.19`.** Blood and `pkg/ui` are pre-1.0, so APIs will move. Until `anomalyco/blood#229` is fixed on Linux, `pkg/ui` is fetched locally by `./bin/setup`.
+- 🧪 **Targets Blood `v0.0.26`.** Blood and `pkg/ui` are pre-1.0, so APIs will move.
 
 <div align="right"><a href="#readme-top">↑ back to top</a></div>
 
@@ -55,7 +55,7 @@ Bloodarchy stays small on purpose. Its perimeter ends where application-specific
 
 ## 🚀 How to use it
 
-You need [Blood](https://github.com/anomalyco/blood) `v0.0.19` and a `wgpu-native` build (set `WGPU_NATIVE_PREFIX`, or install it under `~/.local/wgpu-native` as `bin/wgpu-cc` expects).
+You need [Blood](https://github.com/anomalyco/blood) `v0.0.26` and a `wgpu-native` v29 build installed under `/usr/local` (`include/webgpu/` and `lib/libwgpu_native.so`, which `pkg/ui` searches automatically). Until `anomalyco/blood#5959` allows user-local `BLOOD_CC` include prefixes for external `.Blood` packages, `bin/wgpu-clang` (`WGPU_NATIVE_PREFIX` / `~/.local/wgpu-native`) only applies to local `pkg/ui` workspace builds; headless tests via `./bin/test` do not require `wgpu-native`.
 
 1. **Add the dependency** to your `package.blood` (with `bloodarchy` cloned beside your repo or listed in `workspace.blood`):
 
@@ -83,7 +83,7 @@ bloodarchy.section(mut v, "sec-actions", "ACTIONS", "", ctx) { mut v =>
 ```bash
 git clone https://github.com/314r/bloodarchy.git
 cd bloodarchy
-./bin/setup      # fetch upstream Blood v0.0.19 pkg/{abi,ui,verify}
+blood pkg fetch  # fetch upstream Blood v0.0.26 dependencies
 ./bin/test       # typecheck, unit and headless UI tests, license check
 ./bin/demo       # open the interactive showcase (--headless-render out.png for PNG)
 ```

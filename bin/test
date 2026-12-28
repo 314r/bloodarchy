@@ -4,7 +4,6 @@ set -eu
 
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.blood/bin:$PATH"
-export BLOOD_CC="$PWD/bin/wgpu-cc"
 
 blood check src/ examples/showcase/src/
 blood test src/ "$@"

@@ -165,67 +165,17 @@ pub fn color_to_hex(c: ui.Color) -> str {
     out
 }
 
-/// Builds a `ui.tokens.ThemeDraft` populated with this Omarchy palette and corner radii,
-/// ready to install into a `ui.tokens.ThemeBank` or bake into a `ui.tokens.ThemeTable`.
-pub fn Theme.to_theme_draft(t: Theme, corners: Corners, mono_face: ui.tokens.FaceId) -> ui.tokens.ThemeDraft {
-    let scheme = match t.appearance {
-        .Dark => ui.tokens.SCHEME_DARK
-        .Light => ui.tokens.SCHEME_LIGHT
+/// Builds a `ui.Theme` populated with this Omarchy palette for direct use with `pkg/ui`.
+pub fn Theme.to_ui_theme(t: Theme) -> ui.Theme {
+    ui.Theme {
+        bg: t.background
+        surface: t.surface
+        border: t.control_border()
+        text: t.foreground
+        muted: t.secondary
+        subtle: t.placeholder()
+        accent: t.accent
     }
-    let key = ui.tokens.ThemeKey.pack(ui.tokens.ThemeAxes {
-        brand: 1u8
-        scheme
-        platform: ui.tokens.PLATFORM_LINUX
-        ..ui.tokens.ThemeAxes {}
-    }) ?? ui.tokens.ThemeKey.from_theme(t.ui_token_theme())
-
-    let draft = ui.tokens.ThemeDraft.new(key)
-    let _ = draft.set_color_rgb(ui.tokens.TOK_SURFACE_SUNKEN, color_to_srgb_rgb(t.inset))
-    let _ = draft.set_color_rgb(ui.tokens.TOK_SURFACE_BASE, color_to_srgb_rgb(t.background))
-    let _ = draft.set_color_rgb(ui.tokens.TOK_SURFACE_RAISED, color_to_srgb_rgb(t.surface))
-    let _ = draft.set_color_rgb(ui.tokens.TOK_SURFACE_OVERLAY, color_to_srgb_rgb(t.surface))
-    let _ = draft.set_color_rgb(ui.tokens.TOK_SURFACE_SELECTED, color_to_srgb_rgb(t.selected_fill()))
-
-    let _ = draft.set_color_rgb(ui.tokens.TOK_INK_TEXT, color_to_srgb_rgb(t.foreground))
-    let _ = draft.set_color_rgb(ui.tokens.TOK_INK_QUIET, color_to_srgb_rgb(t.secondary))
-    let _ = draft.set_color_rgb(ui.tokens.TOK_INK_FAINT, color_to_srgb_rgb(t.placeholder()))
-    let _ = draft.set_color_rgb(ui.tokens.TOK_INK_ACCENT, color_to_srgb_rgb(t.accent))
-    let _ = draft.set_color_rgb(ui.tokens.TOK_INK_LINK, color_to_srgb_rgb(t.accent))
-    let _ = draft.set_color_rgb(ui.tokens.TOK_INK_OK, color_to_srgb_rgb(t.success))
-    let _ = draft.set_color_rgb(ui.tokens.TOK_INK_WARN, color_to_srgb_rgb(t.warning))
-    let _ = draft.set_color_rgb(ui.tokens.TOK_INK_DANGER, color_to_srgb_rgb(t.danger))
-
-    let _ = draft.set_color_rgb(ui.tokens.TOK_BORDER, color_to_srgb_rgb(t.control_border()))
-    let _ = draft.set_color_rgb(ui.tokens.TOK_FOCUS, color_to_srgb_rgb(t.focus_border()))
-    let _ = draft.set_color_rgb(ui.tokens.TOK_HOVER, color_to_srgb_rgb(t.hover_fill()))
-
-    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_SPACE_XS, 4.0)
-    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_SPACE_SM, 6.0)
-    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_SPACE_MD, 10.0)
-    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_SPACE_LG, 16.0)
-    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_SPACE_XL, 20.0)
-    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_SPACE_2XL, 24.0)
-    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_RADIUS_NONE, corners.none)
-    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_RADIUS_SM, corners.sm)
-    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_RADIUS_MD, corners.md)
-    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_RADIUS_LG, corners.md)
-    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_RADIUS_XL, corners.md)
-    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_BORDER_HAIRLINE, 1.0)
-    let _ = draft.set_dim_pt(ui.tokens.TOK_DIM_BORDER_FOCUS, 1.0)
-
-    let _ = draft.set_face(.Ui, mono_face)
-    let _ = draft.set_face(.Display, mono_face)
-    let _ = draft.set_face(.Mono, mono_face)
-    let _ = draft.set_face(.Numeric, mono_face)
-    let _ = draft.set_face(.Serif, mono_face)
-    move draft
-}
-
-/// Validates and bakes this Omarchy palette and corner radii into an immutable
-/// `ui.tokens.ThemeTable` for zero-allocation `ui.ThemeScope` / `ui.ThemeBank` resolution.
-pub fn Theme.to_theme_table(t: Theme, corners: Corners, mono_face: ui.tokens.FaceId) -> ui.tokens.ThemeTable fails { ui.tokens.ThemeError } {
-    let draft = t.to_theme_draft(corners, mono_face)
-    draft.bake([], [])?
 }
 
 pub fn Theme.system() -> Theme needs { std.sys.Env, std.sys.Fs } {

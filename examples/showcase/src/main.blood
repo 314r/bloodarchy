@@ -89,8 +89,8 @@ priv fn declare_shell(app: App, mut sh: ui.app.Shell<WinId, Msg>) {
             "Bloodarchy Showcase",
             ui.app.WindowSpec {
                 kind: .Standard {
-                    initial_size: ui.app.Size { w: 860.0, h: 620.0 }
-                    min: .Some(ui.app.Size { w: 520.0, h: 400.0 })
+                    initial_size: ui.Size { w: 860.0, h: 620.0 }
+                    min: .Some(ui.Size { w: 520.0, h: 400.0 })
                     close: .Ask
                 }
                 theme: app.omarchy.theme.ui_token_theme()
@@ -132,7 +132,7 @@ priv fn draw_window(_id: WinId, app: App, mut v: ui.View<Msg>) {
                     bloodarchy.panel_tab(mut v, "tab-palette", "PALETTE", bloodarchy.TabOptions { count: 8u64, selected: app.active_tab == 1u64, ..bloodarchy.TabOptions {} }, ctx, .SelectTab { idx: 1u64 })
                 }
                 v.row("bar-right", ui.Box { w: .Hug, h: .Hug, gap: rem * 0.375, align: .Center, ..ui.Box.hug() }) { mut v =>
-                    bloodarchy.badge(mut v, "theme-badge", t.name, .Accent, ctx)
+                    bloodarchy.badge(mut v, "theme-badge", ctx.theme.name, .Accent, ctx)
                     bloodarchy.button(
                         mut v,
                         "open-pop",
@@ -173,8 +173,9 @@ priv fn draw_window(_id: WinId, app: App, mut v: ui.View<Msg>) {
                 pad: ui.Insets.xy(rem * 0.75, 0.0)
                 ..ui.Box.hug()
             }) { mut v =>
-                v.text("status", app.status_line, ctx.secondary_style(mut v))
-                v.text("clicks", "Clicks: ${app.action_count}", ctx.secondary_style(mut v))
+                let foot_st = ctx.secondary_style(mut v)
+                v.text("status", app.status_line, foot_st)
+                v.text("clicks", "Clicks: ${app.action_count}", foot_st)
             }
         }
 
@@ -187,13 +188,15 @@ priv fn draw_window(_id: WinId, app: App, mut v: ui.View<Msg>) {
                 .CancelDialog,
                 .Some(.ConfirmDialog),
             ) { mut v =>
-                v.text("dlg-title", "Delete item forever?", ctx.bold_style(mut v))
+                let title_st = ctx.bold_style(mut v)
+                let desc_st = ctx.secondary_style(mut v)
+                v.text("dlg-title", "Delete item forever?", title_st)
                 v.text_box(
                     "dlg-desc",
                     "This demonstrates an Omarchy alert dialog: Enter confirms, Escape cancels.",
                     .Fill,
                     .Hug,
-                    ctx.secondary_style(mut v),
+                    desc_st,
                 )
                 v.row("dlg-actions", ui.Box { w: .Fill, h: .Hug, gap: rem * 0.5, justify: .End, ..ui.Box.hug() }) { mut v =>
                     bloodarchy.dialog_button(mut v, "cancel", "Cancel", .Secondary, ctx, .CancelDialog)
@@ -332,7 +335,7 @@ priv fn draw_palette_tab(mut v: ui.View<Msg>, ctx: bloodarchy.Context) {
         ("warning", t.warning)
         ("danger", t.danger)
     ]
-    bloodarchy.section(mut v, "sec-swatches", "ACTIVE PALETTE", "Live tokens from Theme and Theme.to_theme_table().", ctx) { mut v =>
+    bloodarchy.section(mut v, "sec-swatches", "ACTIVE PALETTE", "Live tokens from Theme and Theme.to_ui_theme().", ctx) { mut v =>
         for i in 0u64..swatches.len() {
             let (name, col) = swatches[i]
             let sw_st = v.style(ui.Style {
@@ -344,8 +347,10 @@ priv fn draw_palette_tab(mut v: ui.View<Msg>, ctx: bloodarchy.Context) {
             })
             v.row_at("swatch", i, ui.Box { w: .Fill, h: .Hug, gap: rem * 0.75, align: .Center, ..ui.Box.hug() }) { mut v =>
                 v.rect("chip", ui.Box { style: sw_st, w: .Fixed { pt: rem * 2.0 }, h: .Fixed { pt: rem * 1.1 }, ..ui.Box.hug() })
-                v.text("name", name, ctx.bold_style(mut v))
-                v.text("hex", bloodarchy.color_to_hex(col), ctx.secondary_style(mut v))
+                let name_st = ctx.bold_style(mut v)
+                let hex_st = ctx.secondary_style(mut v)
+                v.text("name", name, name_st)
+                v.text("hex", bloodarchy.color_to_hex(col), hex_st)
             }
         }
     }

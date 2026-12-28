@@ -6,6 +6,7 @@ allow = ["0BSD", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BlueOak-1.0.0"
 
 [[component]]
 name = "Lucide"
+version = "1.96.0"
 source = "https://github.com/lucide-icons/lucide"
 spdx = "ISC AND MIT"
 files = ["LICENSES/ISC-lucide.txt"]
@@ -13,8 +14,8 @@ paths = ["src/icons.blood"]
 
 [[component]]
 name = "Blood"
-version = "0.0.19"
+version = "0.0.26"
 source = "https://github.com/anomalyco/blood"
 spdx = "MIT"
 files = ["LICENSES/MIT-blood.txt"]
-paths = ["package.lock", "bin/setup"]
+paths = ["package.lock"]

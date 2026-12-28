@@ -89,7 +89,8 @@ priv fn draw_controls(s: TestState, mut v: ui.View<TestMsg>) {
             }
             alert(mut v, "banner", "Following Omarchy system theme", .Accent, ctx)
             section(mut v, "sec", "APPEARANCE", "Follows desktop colors.", ctx) { mut v =>
-                v.text("body", "Inside section", ctx.body_style(mut v))
+                let body_st = ctx.body_style(mut v)
+                v.text("body", "Inside section", body_st)
             }
         }
 
@@ -102,7 +103,8 @@ priv fn draw_controls(s: TestState, mut v: ui.View<TestMsg>) {
                 .CancelDialog,
                 .Some(.ConfirmDialog),
             ) { mut v =>
-                v.text("title", "Confirm action", ctx.bold_style(mut v))
+                let title_st = ctx.bold_style(mut v)
+                v.text("title", "Confirm action", title_st)
                 v.row("actions", ui.Box { w: .Fill, h: .Hug, gap: 8.0, justify: .End, ..ui.Box.hug() }) { mut v =>
                     dialog_button(mut v, "cancel", "Cancel", .Secondary, ctx, .CancelDialog)
                     dialog_button(mut v, "confirm", "Delete", .Danger, ctx, .ConfirmDialog)
@@ -121,7 +123,8 @@ priv fn draw_controls(s: TestState, mut v: ui.View<TestMsg>) {
                 },
                 .ClosePopover,
             ) { mut v =>
-                v.text("pop-text", "Popover content", ctx.body_style(mut v))
+                let pop_st = ctx.body_style(mut v)
+                v.text("pop-text", "Popover content", pop_st)
             }
         }
     }

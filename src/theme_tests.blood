@@ -81,40 +81,32 @@ test "state directory takes precedence over legacy without reviving stale theme"
     }
 }
 
-test "Theme.to_theme_table bakes into ui.tokens.ThemeTable and passes WCAG checks" {
+test "Theme.to_ui_theme populates ui.Theme and passes WCAG AA checks" {
     let dark = Theme.omarchy_default()
     let .Ok(light) = Theme.from_colors_toml("Omarchy Light", ANSI_PALETTE, true) else {
         assert false
         return
     }
-    let corners = Corners.from_rounding(6.0)
-    let face = ui.tokens.FaceId { ix: 0u16 }
 
-    let checks = [
-        ui.tokens.ContrastCheck {
-            fg: ui.tokens.TOK_INK_TEXT
-            bg: ui.tokens.TOK_SURFACE_BASE
-            surface: .Canvas
-            min_ratio: ui.tokens.CONTRAST_FLOOR_AA
-        }
-        ui.tokens.ContrastCheck {
-            fg: ui.tokens.TOK_INK_ACCENT
-            bg: ui.tokens.TOK_SURFACE_BASE
-            surface: .Canvas
-            min_ratio: ui.tokens.CONTRAST_FLOOR_AA
-        }
-    ]
+    let dark_ui = dark.to_ui_theme()
+    assert dark_ui.bg == dark.background
+    assert dark_ui.surface == dark.surface
+    assert dark_ui.border == dark.control_border()
+    assert dark_ui.text == dark.foreground
+    assert dark_ui.muted == dark.secondary
+    assert dark_ui.subtle == dark.placeholder()
+    assert dark_ui.accent == dark.accent
+    assert dark.ui_token_theme() is .Dark
+    assert ui.tokens.meets_aa(color_to_srgb_rgb(dark_ui.text), color_to_srgb_rgb(dark_ui.bg))
+    assert ui.tokens.meets_aa(color_to_srgb_rgb(dark_ui.accent), color_to_srgb_rgb(dark_ui.bg))
 
-    let dark_draft = dark.to_theme_draft(corners, face)
-    let dark_table = dark_draft.bake([], checks)?
-    assert dark_table.key().scheme() == ui.tokens.SCHEME_DARK
-    assert dark_table.dim(ui.tokens.TOK_DIM_RADIUS_MD) == .Some(ui.tokens.Pt64.from_pt(6))
-    assert dark_table.dim(ui.tokens.TOK_DIM_RADIUS_SM) == .Some(ui.tokens.Pt64.from_pt(3))
-
-    let light_draft = light.to_theme_draft(Corners.sharp(), face)
-    let light_table = light_draft.bake([], checks)?
-    assert light_table.key().scheme() == ui.tokens.SCHEME_LIGHT
-    assert light_table.dim(ui.tokens.TOK_DIM_RADIUS_MD) == .Some(ui.tokens.Pt64.zero())
+    let light_ui = light.to_ui_theme()
+    assert light_ui.bg == light.background
+    assert light_ui.text == light.foreground
+    assert light_ui.accent == light.accent
+    assert light.ui_token_theme() is .Light
+    assert ui.tokens.meets_aa(color_to_srgb_rgb(light_ui.text), color_to_srgb_rgb(light_ui.bg))
+    assert ui.tokens.meets_aa(color_to_srgb_rgb(light_ui.accent), color_to_srgb_rgb(light_ui.bg))
 }
 
 test "hyprland rounding json parses integer value" {
