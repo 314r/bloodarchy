@@ -6,10 +6,15 @@ cd "$(dirname "$0")/.."
 export PATH="$HOME/.blood/bin:$PATH"
 mkdir -p target
 
+prefix="${WGPU_NATIVE_PREFIX:-$HOME/.local/wgpu-native}"
 if [ -z "${BLOOD_CC:-}" ] && [ ! -f /usr/local/include/webgpu/webgpu.h ] && [ ! -f /usr/include/webgpu/webgpu.h ]; then
-    echo "Note: webgpu/webgpu.h not found in /usr/local/include or /usr/include." >&2
-    echo "Until anomalyco/blood#5959 is fixed, install wgpu-native v29 under /usr/local" >&2
-    echo "(include/webgpu -> /usr/local/include/webgpu, lib/libwgpu_native.so -> /usr/local/lib)." >&2
+    if [ -x "$prefix/bin/wgpu-clang" ]; then
+        export BLOOD_CC="$prefix/bin/wgpu-clang"
+    else
+        echo "Note: webgpu/webgpu.h not found in /usr/local/include or /usr/include." >&2
+        echo "Install wgpu-native v29 under /usr/local, or place bin/wgpu-clang at" >&2
+        echo "$prefix/bin/wgpu-clang (as documented in Blood pkg/ui/README.md)." >&2
+    fi
 fi
 
 blood build showcase.main -o target/bloodarchy-showcase

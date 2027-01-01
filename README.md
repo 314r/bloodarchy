@@ -47,7 +47,7 @@ Bloodarchy stays small on purpose. Its perimeter ends where application-specific
 - 🧩 **Not a 50-widget gallery.** It styles the desktop controls `pkg/ui` leaves unstyled and does not replace `ui.kit` or wrap layout primitives. There is no multiline editor, markdown renderer, chart, calendar, or docking layout.
 - 🌗 **No theme switcher or theme catalog.** Your window wears your active Omarchy theme. There is no manual Light/Dark toggle and no extra bundled palettes—only the Omarchy default Tokyo Night fallback.
 - 🖥️ **Linux and Omarchy only.** Desktop hooks expect Hyprland IPC, `fc-match`, `xdg-open`, and `zenity`. There is no macOS or Windows backend.
-- 🧪 **Targets Blood `v0.0.26`.** Blood and `pkg/ui` are pre-1.0, so APIs will move.
+- 🧪 **Targets Blood `v0.0.30`.** Blood and `pkg/ui` are pre-1.0, so APIs will move.
 
 <div align="right"><a href="#readme-top">↑ back to top</a></div>
 
@@ -55,7 +55,7 @@ Bloodarchy stays small on purpose. Its perimeter ends where application-specific
 
 ## 🚀 How to use it
 
-You need [Blood](https://github.com/anomalyco/blood) `v0.0.26` and a `wgpu-native` v29 build installed under `/usr/local` (`include/webgpu/` and `lib/libwgpu_native.so`, which `pkg/ui` searches automatically). Until `anomalyco/blood#5959` allows user-local `BLOOD_CC` include prefixes for external `.Blood` packages, `bin/wgpu-clang` (`WGPU_NATIVE_PREFIX` / `~/.local/wgpu-native`) only applies to local `pkg/ui` workspace builds; headless tests via `./bin/test` do not require `wgpu-native`.
+You need [Blood](https://github.com/anomalyco/blood) `v0.0.30` and a `wgpu-native` v29 build—either installed under `/usr/local` (`include/webgpu/` and `lib/libwgpu_native.so`, which `pkg/ui` searches automatically) or unpacked rootlessly under a prefix (e.g., `~/.local/wgpu-native`) with [bin/wgpu-clang](bin/wgpu-clang) placed at `$prefix/bin/wgpu-clang` and `BLOOD_CC="$prefix/bin/wgpu-clang"` (as documented in Blood's `pkg/ui/README.md`). Headless tests via `./bin/test` do not require `wgpu-native`.
 
 1. **Add the dependency** to your `package.blood` (with `bloodarchy` cloned beside your repo or listed in `workspace.blood`):
 
@@ -83,7 +83,7 @@ bloodarchy.section(mut v, "sec-actions", "ACTIONS", "", ctx) { mut v =>
 ```bash
 git clone https://github.com/314r/bloodarchy.git
 cd bloodarchy
-blood pkg fetch  # fetch upstream Blood v0.0.26 dependencies
+blood pkg fetch  # fetch upstream Blood v0.0.30 dependencies
 ./bin/test       # typecheck, unit and headless UI tests, license check
 ./bin/demo       # open the interactive showcase (--headless-render out.png for PNG)
 ```

@@ -8,14 +8,14 @@ The source of every component, MPL-2.0 ones included, is available from the addr
 
 VENDORED COMPONENTS
 
-Blood 0.0.26
+Blood 0.0.30
 Source: https://github.com/anomalyco/blood
 In this repository: package.lock
 SPDX: MIT
 Selected: MIT
 Texts: b1fe69afe2f6fe0884efc8936dab69bbdf3a319b3828a965ee1304fbd6a60021
 
-Lucide 1.96.0
+Lucide 1.98.0
 Source: https://github.com/lucide-icons/lucide
 In this repository: src/icons.blood
 SPDX: ISC AND MIT
@@ -55,7 +55,7 @@ SOFTWARE.
 ========================================================================
 Text SHA256: b1fe69afe2f6fe0884efc8936dab69bbdf3a319b3828a965ee1304fbd6a60021
 Covers:
-  Blood 0.0.26: LICENSES/MIT-blood.txt
+  Blood 0.0.30: LICENSES/MIT-blood.txt
 
 MIT License
 
@@ -83,7 +83,7 @@ SOFTWARE.
 ========================================================================
 Text SHA256: b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57
 Covers:
-  Lucide 1.96.0: LICENSES/ISC-lucide.txt
+  Lucide 1.98.0: LICENSES/ISC-lucide.txt
 
 ISC License
 

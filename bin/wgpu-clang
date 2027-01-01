@@ -1,6 +1,7 @@
 #!/bin/sh
 # Clang wrapper pointing pkg/ui at a user-local wgpu-native v29 installation,
-# as documented in anomalyco/blood pkg/ui/README.md.
+# as documented in anomalyco/blood pkg/ui/README.md (place at $prefix/bin/wgpu-clang
+# so Blood treats $prefix/include as a toolchain header root for external packages).
 set -eu
 probe=1
 for arg in "$@"; do
